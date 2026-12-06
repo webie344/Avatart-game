@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.3 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.4 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -20,3 +20,14 @@ v0.3 changes
 - New slot E: Earth STONE ARMOR (orbiting plates, 55% damage cut, no stagger), Fire LIGHTNING (charged jagged bolt, stun), Water ICE SPIKES (freezes; hitting a frozen foe shatters it for x1.5), Wind GALE BLAST (cone push, reflects projectiles). Water Q is now ICE WALL.
 - FX: denser additive fire with smoke, spark/ice kinds, lightning bolts, flash lights, ground cracks, coloured debris.
 Not verified in a real browser (logic tested headless only).
+
+v0.4 ONLINE (Firebase + Firestore + Cloudinary + WebRTC)
+Setup (about 10 minutes):
+1. Firebase console: create a project, add a Web app, copy its config into netconfig.js.
+2. Authentication > Sign-in method: enable Email/Password (and Google if you want it). Add your site's domain under Authentication > Settings > Authorized domains.
+3. Firestore Database: create it, then paste firebase/firestore.rules into the Rules tab and Publish.
+4. Cloudinary: Settings > Upload > add an UNSIGNED upload preset; put cloud name + preset name in netconfig.js. Never put the API secret in the app.
+5. Host the folder over HTTPS (Firebase Hosting, Netlify, GitHub Pages...). It will not work from file://.
+How it works: Firestore stores profiles (users), unique names (usernames) and challenges. When a challenge is accepted, the two browsers use the challenge document only to exchange WebRTC signalling, then play over a direct data channel (20 snapshots/s + instant events), so gameplay is low-latency and uses almost no Firestore reads/writes.
+Each machine simulates every ability and only applies damage to its OWN fighter. Ranking is Elo (K=24), each player updates their own record.
+Limits: ranking is client-trusted (a cheater could edit their own record; fix later with a Cloud Function). Players behind strict/symmetric NATs need a TURN server (netconfig.js iceServers). Not tested against live Firebase from here.

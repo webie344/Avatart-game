@@ -11,7 +11,7 @@
 <div id="hud">
   <div id="topc"><div id="rnd">ROUND 1 · BEST OF 3</div><div id="pips"></div><div id="timer">90</div></div>
   <div id="cross"><i></i></div>
-  <div id="foebar"><i></i></div>
+  <div id="foebar"><i></i></div><div id="foename"></div><div id="toast"></div>
   <div id="stat">
     <div id="lv">LV 23</div>
     <div class="bar hp"><i id="hpf"></i><b id="hpt">150 / 150</b></div>
@@ -39,11 +39,17 @@
     <div id="els"><button class="el" data-el="earth"><b>EARTH</b><i>rock · walls · weight</i></button><button class="el" data-el="fire"><b>FIRE</b><i>flame · speed · burst</i></button><button class="el" data-el="water"><b>WATER</b><i>flow · slide · wave</i></button><button class="el" data-el="wind"><b>WIND</b><i>blade · glide · storm</i></button></div>
     <div id="abilList"></div>
     <div id="diffs"></div>
-    <button id="play">FIGHT</button>
+    <button id="play">FIGHT (VS CPU)</button>
+    <button id="btnOnline" data-n="">ONLINE · PLAY FRIENDS</button>
     <p class="keys">WASD move · Mouse look + aim · LMB combo · RMB shot · Q / E / C / F powers · SHIFT dash · Space jump, again in air = somersault; LMB in air = flying kick (jump into a wall to cling, hold W to climb)</p>
   </div>
 </div>
+<div id="online"><div class="box wide">
+  <div id="olTabs"><button data-tab="acct">ACCOUNT</button><button data-tab="play">PLAYERS</button><button data-tab="rank">RANKING</button><button data-tab="chal">CHALLENGES</button><button id="olClose" aria-label="Close">✕</button></div>
+  <div id="olBody"></div><div id="olMsg"></div>
+</div></div>
 <div id="pause"><div class="box"><h2>Paused</h2><button id="resume">Resume</button><button id="quit">Quit to menu</button></div></div>
 <div id="over"><div class="box"><h2 id="overT"></h2><p id="overS"></p><button id="again">Rematch</button><button id="tomenu">Menu</button></div></div>
+<script src="netconfig.js"></script>
 <script type="module" src="app.js"></script>
 </body></html>
