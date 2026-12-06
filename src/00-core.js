@@ -16,7 +16,7 @@ const V3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const norm3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; return v; };
 
 const CFG = {
-  VERSION: '0.4.0',
+  VERSION: '0.5.0',
   HX: 34, HZ: 22,            // arena half size (68 x 44 m hall)
   gravity: 34, fallMax: 38, glideG: 0.22,
   run: 11.2, accel: 80, airAccel: 36, jumpV: 12.4, airJumps: 1,
@@ -29,6 +29,21 @@ const DIFFS = [
   { name: 'NORMAL', react: 0.4, aggr: 0.65, abil: 0.6, dodge: 0.3, aim: 0.8 },
   { name: 'HARD', react: 0.25, aggr: 0.85, abil: 0.9, dodge: 0.6, aim: 0.95 },
 ];
+/* ---------- progression: XP, levels, unlocks (saved locally, and to the online profile when signed in) ---------- */
+const Prog = {
+  xp: 0, stance: 0, stanceLv: [1, 2, 4, 6], stanceNames: ['BOXER', 'HORSE', 'LOW BEND', 'MONK'],
+  load() { try { const j = JSON.parse(localStorage.getItem('stonefire.prog') || '{}'); this.xp = j.xp | 0; this.stance = j.stance | 0; } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('stonefire.prog', JSON.stringify({ xp: this.xp, stance: this.stance })); } catch (e) { /* ignore */ } if (typeof Net !== 'undefined' && Net.me && Net.fb && Net.user) Net.fb.fs.updateDoc(Net.fb.fs.doc(Net.fb.D, 'users', Net.user.uid), { xp: this.xp }).catch(() => {}); },
+  need(l) { return 50 * (l - 1) * l; },
+  get level() { let l = 1; while (l < 20 && this.xp >= this.need(l + 1)) l++; return l; },
+  frac() { const l = this.level; return l >= 20 ? 1 : (this.xp - this.need(l)) / (this.need(l + 1) - this.need(l)); },
+  add(n) { const a = this.level; this.xp += Math.round(n); this.save(); const b = this.level; return b > a ? b : 0; },
+  stats() { const l = this.level; return { hp: CFG.maxHp + 6 * (l - 1), flow: 1 + 0.03 * (l - 1), dmg: 1 + 0.02 * (l - 1), dash: l >= 5 ? 3 : 2 }; },
+  skillR() { return this.level >= 3; },
+  stanceOk(i) { return this.level >= this.stanceLv[i]; },
+  unlocks(l) { return ({ 2: 'HORSE stance unlocked', 3: 'SCYTHE skill (R) unlocked', 4: 'LOW BEND stance unlocked', 5: 'Third dash charge', 6: 'MONK stance unlocked' })[l] || '+6 HP, +3% flow, +2% damage'; },
+};
+Prog.load();
 const G = { mode: 'menu', t: 0, paused: false, hitstop: 0, shake: 0, fovK: 0, diff: 1, element: 'earth' };
 
 /* ---------- tiny synth audio ---------- */

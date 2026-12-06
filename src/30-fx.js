@@ -137,6 +137,14 @@ const FX = {
     }
   },
 };
+/* power released along a swinging limb */
+function fxTrail(el, h, s) {
+  s = s || 1;
+  if (el === 'fire') { FX.emit(h.x, h.y, h.z, 3, { kind: 'fire', spd: 0.5, size: 1.15 * s, life: 0.9, jit: 0.15 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'ember', spd: 2.5 }); }
+  else if (el === 'water') { FX.emit(h.x, h.y, h.z, 2, { kind: 'water', spd: 0.6, size: 1.1 * s, life: 0.8, jit: 0.1 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'drop', spd: 2, dy: 1 }); }
+  else if (el === 'earth') { FX.emit(h.x, h.y, h.z, 2, { kind: 'dust', spd: 0.6, size: 0.8 * s, life: 0.7 }); if (Math.random() < 0.5) FX.chunks(h.x, h.y, h.z, 1, 2.5); }
+  else FX.emit(h.x, h.y, h.z, 3, { kind: 'wind', spd: 0.5, size: 1.3 * s, life: 0.7 });
+}
 /* element impact / burst helper (size is a multiplier, ~1) */
 function fxEl(el, x, y, z, n, spd, size) {
   size = size || 1; spd = spd || 4;

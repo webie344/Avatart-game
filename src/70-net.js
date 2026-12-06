@@ -26,7 +26,7 @@ const Net = {
   async onAuth(u) {
     this.user = u; this.me = null; this.stopGlobal();
     if (u) {
-      try { const { fs, D } = this.fb, s = await fs.getDoc(fs.doc(D, 'users', u.uid)); if (s.exists()) { this.me = s.data(); this.startGlobal(); fs.updateDoc(s.ref, { seen: fs.serverTimestamp() }).catch(() => {}); } } catch (e) { this.toast('Profile load failed: ' + e.message); }
+      try { const { fs, D } = this.fb, s = await fs.getDoc(fs.doc(D, 'users', u.uid)); if (s.exists()) { this.me = s.data(); if ((this.me.xp | 0) > Prog.xp) { Prog.xp = this.me.xp | 0; } Prog.save(); this.startGlobal(); fs.updateDoc(s.ref, { seen: fs.serverTimestamp() }).catch(() => {}); } } catch (e) { this.toast('Profile load failed: ' + e.message); }
     }
     OUI.render();
   },
@@ -133,7 +133,7 @@ const Net = {
   snapOf(f) {
     const r = f.rag, c = f.cling;
     return { t: 's', n: ++this.seq, x: q2(f.x, 2), y: q2(f.y, 2), z: q2(f.z, 2), vx: q2(f.vx, 1), vy: q2(f.vy, 1), vz: q2(f.vz, 1), f: q2(f.face, 2), g: f.grounded ? 1 : 0, hp: Math.round(f.hp), fl: Math.round(f.flow), rg: r.on ? 1 : 0, rs: q2(r.spin, 2), ru: r.up ? 1 : 0, rt: q2(r.ut, 2),
-      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh };
+      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh, mh: f.maxHp, dm: q2(f.dmgMul, 2), sc: f.stance | 0 };
   },
   recv(raw) {
     let m; try { m = JSON.parse(raw); } catch (e) { return; } const e = M.e;
