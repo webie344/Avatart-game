@@ -109,3 +109,7 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
   #play,.box button{padding:11px;font-size:15px}#btnOnline{padding:10px;font-size:13px}.keys{font-size:10px;margin-top:8px}
 }
 @media (max-height:560px) and (min-width:701px){#menu{background:linear-gradient(90deg,#14101aee 0%,#14101a88 70%,transparent 100%)}.panel{max-width:520px}#abilList{grid-template-columns:1fr 1fr 1fr}}
+
+#prog{display:flex;align-items:center;gap:8px;margin:12px 0 6px;font-size:12px}#prog b{background:#ffd24a;color:#000;padding:2px 7px;border-radius:4px;font-size:11px}
+.xpb{flex:1;height:8px;background:#0008;border:1px solid #000;border-radius:4px;overflow:hidden}.xpb i{display:block;height:100%;background:linear-gradient(#6fe08a,#2f9d55)}#prog em{font-style:normal;opacity:.7;font-size:11px}
+#stances{display:flex;flex-wrap:wrap;gap:6px}.stb{padding:6px 9px;border-radius:7px;background:#ffffff14;font-size:10px;font-weight:800;letter-spacing:.05em;border:2px solid transparent}.stb.on{border-color:#ffd24a;background:#ffd24a22}.stb.lock{opacity:.45}

@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.4 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.5 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -31,3 +31,11 @@ Setup (about 10 minutes):
 How it works: Firestore stores profiles (users), unique names (usernames) and challenges. When a challenge is accepted, the two browsers use the challenge document only to exchange WebRTC signalling, then play over a direct data channel (20 snapshots/s + instant events), so gameplay is low-latency and uses almost no Firestore reads/writes.
 Each machine simulates every ability and only applies damage to its OWN fighter. Ranking is Elo (K=24), each player updates their own record.
 Limits: ranking is client-trusted (a cheater could edit their own record; fix later with a Cloud Function). Players behind strict/symmetric NATs need a TURN server (netconfig.js iceServers). Not tested against live Firebase from here.
+
+v0.5
+- Feet are planted every frame (lowest boot pinned to the floor): no more sinking when walking, standing, landing or crouching.
+- Muscular avatar: bigger chest/shoulders, pecs, abs, lats, traps, biceps/triceps, forearm and thigh/calf muscle, bald head. Earth is bare-chested.
+- Bending strikes: RMB now alternates left-leg sweep, right-leg sweep and two-arm overhead swing; the element streams out along the limb and the projectile is released from it.
+- SCYTHE (R, unlocks at level 3): launch, arch back, flying leg strike that throws a crescent of the element.
+- Stances (pick in menu): BOXER, HORSE (lvl 2), LOW BEND (lvl 4), MONK (lvl 6). Victory flex pose after winning a round.
+- Progression: XP from rounds/matches (more vs harder CPU / online). Each level +6 HP, +3% flow regen, +2% damage; lvl 5 third dash. XP is saved locally and to the online profile.

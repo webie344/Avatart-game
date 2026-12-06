@@ -16,7 +16,7 @@ const V3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const norm3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; return v; };
 
 const CFG = {
-  VERSION: '0.4.0',
+  VERSION: '0.5.0',
   HX: 34, HZ: 22,            // arena half size (68 x 44 m hall)
   gravity: 34, fallMax: 38, glideG: 0.22,
   run: 11.2, accel: 80, airAccel: 36, jumpV: 12.4, airJumps: 1,
@@ -29,6 +29,21 @@ const DIFFS = [
   { name: 'NORMAL', react: 0.4, aggr: 0.65, abil: 0.6, dodge: 0.3, aim: 0.8 },
   { name: 'HARD', react: 0.25, aggr: 0.85, abil: 0.9, dodge: 0.6, aim: 0.95 },
 ];
+/* ---------- progression: XP, levels, unlocks (saved locally, and to the online profile when signed in) ---------- */
+const Prog = {
+  xp: 0, stance: 0, stanceLv: [1, 2, 4, 6], stanceNames: ['BOXER', 'HORSE', 'LOW BEND', 'MONK'],
+  load() { try { const j = JSON.parse(localStorage.getItem('stonefire.prog') || '{}'); this.xp = j.xp | 0; this.stance = j.stance | 0; } catch (e) { /* ignore */ } },
+  save() { try { localStorage.setItem('stonefire.prog', JSON.stringify({ xp: this.xp, stance: this.stance })); } catch (e) { /* ignore */ } if (typeof Net !== 'undefined' && Net.me && Net.fb && Net.user) Net.fb.fs.updateDoc(Net.fb.fs.doc(Net.fb.D, 'users', Net.user.uid), { xp: this.xp }).catch(() => {}); },
+  need(l) { return 50 * (l - 1) * l; },
+  get level() { let l = 1; while (l < 20 && this.xp >= this.need(l + 1)) l++; return l; },
+  frac() { const l = this.level; return l >= 20 ? 1 : (this.xp - this.need(l)) / (this.need(l + 1) - this.need(l)); },
+  add(n) { const a = this.level; this.xp += Math.round(n); this.save(); const b = this.level; return b > a ? b : 0; },
+  stats() { const l = this.level; return { hp: CFG.maxHp + 6 * (l - 1), flow: 1 + 0.03 * (l - 1), dmg: 1 + 0.02 * (l - 1), dash: l >= 5 ? 3 : 2 }; },
+  skillR() { return this.level >= 3; },
+  stanceOk(i) { return this.level >= this.stanceLv[i]; },
+  unlocks(l) { return ({ 2: 'HORSE stance unlocked', 3: 'SCYTHE skill (R) unlocked', 4: 'LOW BEND stance unlocked', 5: 'Third dash charge', 6: 'MONK stance unlocked' })[l] || '+6 HP, +3% flow, +2% damage'; },
+};
+Prog.load();
 const G = { mode: 'menu', t: 0, paused: false, hitstop: 0, shake: 0, fovK: 0, diff: 1, element: 'earth' };
 
 /* ---------- tiny synth audio ---------- */
@@ -223,8 +238,8 @@ const JN = ['hips', 'spine', 'chest', 'neck', 'head', 'uaL', 'uaR', 'faL', 'faR'
 const IX = {}; JN.forEach((n, i) => { IX[n] = i * 3; });
 const K_HY = JN.length * 3, NP = K_HY + 1;
 const LOOKS = {
-  earth: { skin: '#8a5a3b', pants: '#4a4f2c', shirt: '#8a7a45', trim: '#d6c07a', boot: '#2b2118', glow: '#c8b48a' },
-  fire: { skin: '#7a4a2e', pants: '#2c1a1a', shirt: '#a02a22', trim: '#f08a1f', boot: '#1d1412', glow: '#ff9a2a' },
+  earth: { skin: '#8a5a3b', pants: '#4a4f2c', shirt: '#8a7a45', trim: '#d6c07a', boot: '#2b2118', glow: '#c8b48a', bare: true },
+  fire: { skin: '#7a4a2e', pants: '#2c1a1a', shirt: '#8e2420', trim: '#f08a1f', boot: '#1d1412', glow: '#ff9a2a' },
   water: { skin: '#8a5a3b', pants: '#1d3550', shirt: '#2f7fb0', trim: '#bfe8ff', boot: '#16222e', glow: '#6cc4ff' },
   wind: { skin: '#946245', pants: '#6b6552', shirt: '#e8e2d0', trim: '#e0b030', boot: '#3a3226', glow: '#ffffff' },
 };
@@ -247,35 +262,42 @@ class Avatar {
     const DK = new THREE.MeshBasicMaterial({ color: 0x140e0a });
     const J = this.J = {}, mkj = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); J[n] = g; return g; };
     const part = (j, geo, mat, x, y, z, sx, sy, sz, w) => { const g = solid(geo, mat, sx, sy, sz, w == null ? 0.011 : w); g.position.set(x, y, z); j.add(g); return g; };
+    const TOP = look.bare ? SK : SH, DSK = mk(new THREE.Color(look.skin).offsetHSL(0, 0, -0.075)); this.mats.push(DSK);
     mkj('hips', this.body, 0, 0.94, 0); mkj('spine', J.hips, 0, 0.07, 0); mkj('chest', J.spine, 0, 0.16, 0); mkj('neck', J.chest, 0, 0.38, 0); mkj('head', J.neck, 0, 0.09, 0);
     for (const s of [-1, 1]) {
       const S = s < 0 ? 'L' : 'R';
-      mkj('ua' + S, J.chest, s * 0.235, 0.3, 0); mkj('fa' + S, J['ua' + S], 0, -0.29, 0); mkj('h' + S, J['fa' + S], 0, -0.27, 0);
-      mkj('th' + S, J.hips, s * 0.095, -0.04, 0); mkj('sh' + S, J['th' + S], 0, -0.45, 0); mkj('ft' + S, J['sh' + S], 0, -0.43, 0);
+      mkj('ua' + S, J.chest, s * 0.262, 0.3, 0); mkj('fa' + S, J['ua' + S], 0, -0.29, 0); mkj('h' + S, J['fa' + S], 0, -0.27, 0);
+      mkj('th' + S, J.hips, s * 0.105, -0.04, 0); mkj('sh' + S, J['th' + S], 0, -0.45, 0); mkj('ft' + S, J['sh' + S], 0, -0.43, 0);
     }
     for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) J[n].rotation.order = 'YXZ';
-    // pelvis, waist, chest: V-shaped athletic torso, sleeveless top over it
-    part(J.hips, GSH, PA, 0, -0.02, 0, 0.155, 0.12, 0.115); tube(J.hips, 0.162, 0.162, 0.045, TR, 0, 0.09, 0, 0.74, 0.008);
-    tube(J.spine, 0.14, 0.125, 0.24, SK, 0, 0.08, 0, 0.7, 0.01); tube(J.spine, 0.152, 0.136, 0.25, SH, 0, 0.1, 0, 0.74, 0.008);
-    tube(J.chest, 0.205, 0.15, 0.3, SK, 0, 0.14, 0, 0.62, 0.01); tube(J.chest, 0.218, 0.16, 0.31, SH, 0, 0.14, 0, 0.66, 0.008);
-    for (const s of [-1, 1]) { part(J.chest, GSH, SK, s * 0.085, 0.22, 0.095, 0.085, 0.065, 0.05, 0.006); part(J.chest, GSH, SK, s * 0.22, 0.3, 0, 0.075, 0.08, 0.08, 0.008); part(J.chest, GSH, SK, s * 0.13, 0.32, -0.02, 0.1, 0.045, 0.075, 0.006); }
-    tube(J.neck, 0.052, 0.058, 0.12, SK, 0, 0.04, 0, 1, 0.008);
-    // head with a face: skull, jaw, brow, nose, eyes, ears
-    part(J.head, GSH, SK, 0, 0.1, 0, 0.098, 0.12, 0.108); part(J.head, GSH, SK, 0, 0.045, 0.03, 0.074, 0.07, 0.078, 0.006);
-    part(J.head, GSH, SK, 0, 0.082, 0.104, 0.018, 0.034, 0.026, 0); part(J.head, GSH, DK, 0, 0.128, 0.097, 0.052, 0.011, 0.018, 0);
-    for (const s of [-1, 1]) { part(J.head, GSH, DK, s * 0.04, 0.107, 0.1, 0.013, 0.011, 0.01, 0); part(J.head, GSH, SK, s * 0.097, 0.09, 0, 0.016, 0.032, 0.022, 0.004); }
-    // arms: shoulder cap, tapered upper arm, elbow, forearm, wrist wrap, fist with thumb
+    // pelvis + belt, waist, V-shaped torso with pecs, abs, lats and traps
+    part(J.hips, GSH, PA, 0, -0.02, 0, 0.165, 0.125, 0.12); tube(J.hips, 0.172, 0.172, 0.05, TR, 0, 0.09, 0, 0.74, 0.008);
+    tube(J.spine, 0.145, 0.13, 0.25, SK, 0, 0.08, 0, 0.7, 0.01); tube(J.spine, 0.157, 0.14, 0.26, TOP, 0, 0.1, 0, 0.74, 0.008);
+    tube(J.chest, 0.255, 0.17, 0.32, SK, 0, 0.14, 0, 0.62, 0.01); tube(J.chest, 0.268, 0.178, 0.33, TOP, 0, 0.14, 0, 0.66, 0.008);
+    for (const s of [-1, 1]) {
+      part(J.chest, GSH, TOP, s * 0.105, 0.22, 0.1, 0.108, 0.078, 0.062, 0.006); part(J.chest, GSH, TOP, s * 0.21, 0.12, -0.03, 0.07, 0.15, 0.08, 0.006); part(J.chest, GSH, SK, s * 0.12, 0.35, -0.03, 0.115, 0.05, 0.085, 0.006);
+      part(J.chest, GSH, SK, s * 0.262, 0.3, 0, 0.098, 0.095, 0.095, 0.008);
+      if (look.bare) for (let r = 0; r < 3; r++) part(J.spine, GSH, DSK, s * 0.042, 0.03 + r * 0.075, 0.108 - r * 0.004, 0.04, 0.03, 0.02, 0);
+    }
+    if (look.bare) part(J.chest, GSH, DSK, 0, 0.2, 0.108, 0.012, 0.08, 0.012, 0);
+    tube(J.neck, 0.062, 0.07, 0.13, SK, 0, 0.04, 0, 1, 0.008);
+    // bald head with a strong jaw, brow, nose, eyes and ears
+    part(J.head, GSH, SK, 0, 0.1, 0, 0.1, 0.122, 0.11); part(J.head, GSH, SK, 0, 0.042, 0.03, 0.082, 0.072, 0.082, 0.006);
+    part(J.head, GSH, SK, 0, 0.082, 0.106, 0.019, 0.036, 0.028, 0); part(J.head, GSH, DK, 0, 0.13, 0.099, 0.056, 0.012, 0.02, 0);
+    for (const s of [-1, 1]) { part(J.head, GSH, DK, s * 0.042, 0.108, 0.102, 0.013, 0.011, 0.01, 0); part(J.head, GSH, SK, s * 0.1, 0.09, 0, 0.016, 0.034, 0.024, 0.004); }
+    // arms: deltoid, tapered upper arm with bicep/tricep, forearm with bulge, wrist wrap, fist with thumb
     for (const s of [-1, 1]) {
       const S = s < 0 ? 'L' : 'R';
-      tube(J['ua' + S], 0.062, 0.049, 0.29, SK, 0, -0.145, 0, 1, 0.009); part(J['fa' + S], GSH, SK, 0, 0, 0, 0.05, 0.05, 0.05, 0.006);
-      tube(J['fa' + S], 0.047, 0.037, 0.27, SK, 0, -0.135, 0, 1, 0.009); tube(J['fa' + S], 0.042, 0.042, 0.06, TR, 0, -0.225, 0, 1, 0.006);
-      part(J['h' + S], GSH, SK, 0, -0.05, 0.008, 0.052, 0.058, 0.06, 0.008); part(J['h' + S], GSH, SK, s * -0.03, -0.04, 0.045, 0.02, 0.022, 0.03, 0.004);
-      tube(J['th' + S], 0.1, 0.073, 0.46, PA, 0, -0.225, 0, 1, 0.009); part(J['sh' + S], GSH, PA, 0, 0, 0, 0.076, 0.076, 0.076, 0.006);
-      tube(J['sh' + S], 0.072, 0.056, 0.43, PA, 0, -0.215, 0, 1, 0.009); tube(J['sh' + S], 0.062, 0.062, 0.05, TR, 0, -0.36, 0, 1, 0.006);
-      part(J['ft' + S], GSH, BO, 0, -0.035, 0.06, 0.06, 0.05, 0.13, 0.008);
+      tube(J['ua' + S], 0.074, 0.055, 0.29, SK, 0, -0.145, 0, 1, 0.009); part(J['ua' + S], GSH, SK, 0, -0.09, 0.035, 0.07, 0.1, 0.07, 0.006); part(J['ua' + S], GSH, SK, 0, -0.1, -0.035, 0.062, 0.09, 0.06, 0.006);
+      part(J['fa' + S], GSH, SK, 0, 0, 0, 0.056, 0.056, 0.056, 0.006);
+      tube(J['fa' + S], 0.056, 0.04, 0.27, SK, 0, -0.135, 0, 1, 0.009); part(J['fa' + S], GSH, SK, 0, -0.07, 0.005, 0.06, 0.105, 0.06, 0.006); tube(J['fa' + S], 0.046, 0.046, 0.065, TR, 0, -0.225, 0, 1, 0.006);
+      part(J['h' + S], GSH, SK, 0, -0.05, 0.008, 0.058, 0.064, 0.066, 0.008); part(J['h' + S], GSH, SK, s * -0.032, -0.04, 0.048, 0.022, 0.024, 0.032, 0.004);
+      tube(J['th' + S], 0.118, 0.08, 0.46, PA, 0, -0.225, 0, 1, 0.009); part(J['th' + S], GSH, PA, 0, -0.14, 0.04, 0.104, 0.18, 0.1, 0.006); part(J['sh' + S], GSH, PA, 0, 0, 0, 0.082, 0.082, 0.082, 0.006);
+      tube(J['sh' + S], 0.078, 0.058, 0.43, PA, 0, -0.215, 0, 1, 0.009); part(J['sh' + S], GSH, PA, 0, -0.1, -0.035, 0.074, 0.125, 0.074, 0.006); tube(J['sh' + S], 0.066, 0.066, 0.055, TR, 0, -0.36, 0, 1, 0.006);
+      part(J['ft' + S], GSH, BO, 0, -0.035, 0.065, 0.064, 0.052, 0.138, 0.008);
     }
     this.S = new Float32Array(NP); this.V = new Float32Array(NP); this.T = new Float32Array(NP);
-    this.t = Math.random() * 9; this.ph = 0; this.flash = 0; this.stiff = 1; this.lie = 0; this.snap = true;
+    this.pin = 0; this.t = Math.random() * 9; this.ph = 0; this.flash = 0; this.stiff = 1; this.lie = 0; this.snap = true;
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.03; this.root.add(this.blob);
   }
@@ -293,11 +315,22 @@ class Avatar {
       set('uaL', 0.1 + 0.05 * sway, 0, -0.13); set('faL', -0.3 + 0.04 * br, 0, 0); set('uaR', 0.06 - 0.05 * sway, 0, 0.13); set('faR', -0.34 + 0.04 * br, 0, 0);
       set('thL', -0.05 + 0.03 * sway, 0, -0.06); set('shL', 0.08, 0, 0); set('thR', 0.06 - 0.03 * sway, 0, 0.06); set('shR', 0.1, 0, 0); set('ftL', -0.05, 0, 0); set('ftR', -0.08, 0, 0);
     };
-    const guard = () => { // bouncy fighting stance
+    const stance = st.stance | 0;
+    const guard = () => { // bouncy fighting stance, with unlockable variants
       T[K_HY] = -0.08 + 0.016 * bob;
       set('hips', 0.04, 0.32, 0.03 * sway); set('spine', 0.12, -0.22, 0); set('chest', 0.06 + 0.015 * br, -0.14, 0); set('neck', -0.1, 0.1, 0); set('head', 0, 0, 0);
       set('uaL', -1.1 + 0.05 * br, 0, -0.14); set('faL', -1.9 + 0.08 * bob, 0, 0); set('uaR', -0.9 + 0.05 * br, 0, 0.2); set('faR', -2.1 + 0.08 * bob, 0, 0);
       set('thL', -0.45 + 0.05 * bob, 0, -0.1); set('shL', 0.62, 0, 0); set('ftL', -0.12, 0, 0); set('thR', 0.35 - 0.05 * bob, 0, 0.1); set('shR', 0.5, 0, 0); set('ftR', -0.7, 0, 0);
+      if (stance === 1) { // wide horse stance, fists at the ribs
+        T[K_HY] = -0.24 + 0.012 * bob; set('hips', 0, 0.12, 0); set('spine', 0.05, -0.1, 0); set('chest', 0.02, -0.06, 0); set('uaL', -0.5, 0, -0.35); set('faL', -2.3, 0, 0); set('uaR', -1.0, 0, 0.3); set('faR', -1.9, 0, 0);
+        set('thL', -0.35, 0, -0.62); set('shL', 0.85, 0, 0); set('ftL', -0.45, 0, 0.3); set('thR', -0.35, 0, 0.62); set('shR', 0.85, 0, 0); set('ftR', -0.45, 0, -0.3);
+      } else if (stance === 2) { // low bending stance: lead arm out, rear arm drawn back, deep staggered legs
+        T[K_HY] = -0.3 + 0.014 * bob; set('hips', 0.06, 0.5, 0); set('spine', 0.3, -0.38, 0); set('chest', 0.1, -0.3, 0); set('neck', -0.28, 0.2, 0); set('uaL', -1.5, 0, -0.2); set('faL', -0.25 + 0.05 * br, 0, 0); set('uaR', 0.35, 0, 0.55); set('faR', -1.5, 0, 0);
+        set('thL', -1.0, 0, -0.22); set('shL', 1.15, 0, 0); set('ftL', -0.15, 0, 0); set('thR', 0.55, 0, 0.3); set('shR', 0.7, 0, 0); set('ftR', -0.35, 0, 0);
+      } else if (stance === 3) { // upright monk guard, open palms
+        T[K_HY] = -0.05 + 0.01 * bob; set('hips', 0, 0.2, 0); set('spine', 0.02, -0.1, 0); set('chest', 0, -0.08, 0); set('neck', -0.02, 0.05, 0); set('uaL', -1.25, 0, -0.35); set('faL', -1.25, 0, 0); set('uaR', -1.0, 0, 0.45); set('faR', -1.5, 0, 0);
+        set('thL', -0.28, 0, -0.1); set('shL', 0.4, 0, 0); set('ftL', -0.1, 0, 0); set('thR', 0.28, 0, 0.1); set('shR', 0.4, 0, 0); set('ftR', -0.3, 0, 0);
+      }
     };
     const an = st.anim, u = st.u || 0;
     if (an === 'run') {
@@ -321,6 +354,27 @@ class Avatar {
       const k = seg(u, 0, 0.3); set('spine', -0.3 * k, 0, 0); set('hips', -0.1 * k, 0, 0); T[K_HY] = 0.02;
       set('thR', lerp(0.2, -1.55, k), 0, 0.1); set('shR', lerp(0.4, 0.1, k), 0, 0); set('ftR', 0.5 * k, 0, 0); set('thL', lerp(-0.2, -0.3, k), 0, -0.1); set('shL', lerp(0.5, 1.6, k), 0, 0);
       set('uaL', -0.5, 0, -1.05); set('uaR', -0.7, 0, 1.05); set('faL', -0.7, 0, 0); set('faR', -0.7, 0, 0);
+    } else if (an === 'sweep') { // bending sweep: a leg arcs through (i 0 left, 1 right) or both arms swing overhead and down (i 2); the power leaves along the arc
+      guard(); const i = st.i | 0, w = seg(u, 0, 0.38) * (1 - seg(u, 0.38, 0.55)), k = seg(u, 0.38, 0.55) * (1 - seg(u, 0.7, 1));
+      if (i < 2) {
+        const L = i === 0, S = L ? 'L' : 'R', O = L ? 'R' : 'L', out = L ? -1 : 1, sg = L ? 1 : -1;
+        T[K_HY] = -0.06 - 0.22 * (w + k); set('hips', 0.04, sg * (0.6 * w - 1.0 * k), 0); set('spine', 0.1 + 0.25 * w - 0.4 * k, sg * (-0.3 * w + 0.5 * k), sg * 0.12 * k); set('chest', 0.05, sg * (-0.4 * w + 0.7 * k), 0); set('neck', -0.1 + 0.2 * k, 0, 0);
+        set('th' + S, lerp(0.35, -1.75, k) + 1.1 * w, 0, out * lerp(0.5 * w + 0.1, -0.3, k)); set('sh' + S, lerp(0.5, 0.1, k) + 1.3 * w, 0, 0); set('ft' + S, 0.5 * k - 0.5 * w, 0, 0);
+        set('th' + O, -0.3 - 0.1 * (w + k), 0, -out * 0.1); set('sh' + O, 0.9 * (w + k) + 0.2, 0, 0); set('ft' + O, -0.2, 0, 0);
+        set('ua' + O, lerp(-1.1, 0.5, k) - 0.4 * w, 0, -out * lerp(0.3, 0.9, k)); set('fa' + O, -0.8, 0, 0); set('ua' + S, lerp(-1.2, -1.9, k), 0, out * 0.2); set('fa' + S, -1.1, 0, 0);
+      } else {
+        T[K_HY] = -0.08 - 0.2 * k; set('spine', -0.3 * w + 0.7 * k, 0, 0); set('chest', -0.15 * w + 0.35 * k, 0, 0); set('neck', -0.2 * w, 0, 0); set('hips', 0.05, 0, 0);
+        for (const S of ['L', 'R']) { const o = S === 'L' ? -1 : 1; set('ua' + S, lerp(-3.0 * w - 1.1 * (1 - w), -0.45, k), 0, o * (0.25 + 0.6 * k)); set('fa' + S, lerp(-0.6, -0.15, k), 0, 0); }
+        set('thL', -0.35 - 0.5 * k, 0, -0.15); set('shL', 0.5 + 0.7 * k, 0, 0); set('thR', 0.4 * k, 0, 0.15); set('shR', 0.5 + 0.4 * k, 0, 0); set('ftR', -0.5, 0, 0);
+      }
+    } else if (an === 'skystrike') { // launch, arch back, then bend forward into a flying leg strike with arms flung out
+      const c = seg(u, 0, 0.12) * (1 - seg(u, 0.14, 0.26)), w = seg(u, 0.14, 0.34) * (1 - seg(u, 0.34, 0.46)), k = seg(u, 0.34, 0.46) * (1 - seg(u, 0.78, 1));
+      T[K_HY] = -0.32 * c + 0.05 * k; set('hips', 0.1 * c - 0.1 * w, 0.2 * k, 0); set('spine', 0.3 * c - 0.45 * w + 0.5 * k, 0.25 * k, 0); set('chest', 0.1 * c - 0.25 * w + 0.35 * k, 0.4 * k, 0); set('neck', -0.2 * k, 0, 0);
+      set('thR', lerp(0.3 * c, -1.9, k) + 0.9 * w, 0, 0.1 + 0.25 * k); set('shR', lerp(0.6 * c, 0.05, k) + 1.4 * w, 0, 0); set('ftR', 0.6 * k, 0, 0); set('thL', -1.4 * c - 0.6 * k + 0.2, 0, -0.1); set('shL', 1.7 * c + 0.9 * k, 0, 0); set('ftL', -0.4, 0, 0);
+      set('uaL', -0.4 * c - 0.5 * w + 0.2 * k, 0, -0.5 - 0.9 * k - 0.4 * w); set('faL', -0.4, 0, 0); set('uaR', -1.0 * c + 0.3 * w - 1.5 * k, 0, 0.5 + 0.2 * k); set('faR', -0.6 + 0.5 * k, 0, 0);
+    } else if (an === 'win') { // victory flex
+      const f = Math.sin(t * 3) * 0.04; T[K_HY] = -0.02; set('spine', -0.12, 0, 0); set('chest', -0.15 + f, 0, 0); set('neck', -0.15, 0, 0); set('head', -0.05, 0, 0);
+      set('uaL', -2.5, 0, -0.9 + f); set('faL', -2.1, 0, 0); set('uaR', -2.5, 0, 0.9 - f); set('faR', -2.1, 0, 0); set('thL', -0.05, 0, -0.2); set('thR', 0.05, 0, 0.2); set('shL', 0.1, 0, 0); set('shR', 0.15, 0, 0);
     } else if (an === 'dash') {
       T[K_HY] = -0.3; set('hips', 0.25, 0, 0); set('spine', 0.55, 0, 0); set('chest', 0.3, 0, 0); set('neck', -0.7, 0, 0);
       set('uaL', 1.0, 0, -0.1); set('uaR', 1.0, 0, 0.1); set('faL', -0.4, 0, 0); set('faR', -0.4, 0, 0);
@@ -402,7 +456,7 @@ class Avatar {
   update(dt, st) {
     dt = Math.min(dt, 0.033); this.t += dt; if (st.anim === 'run') this.ph += dt * (4 + st.spd * 8.5);
     this.setPose(st);
-    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge'].indexOf(st.anim) >= 0;
+    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike'].indexOf(st.anim) >= 0;
     const w = (st.anim === 'limp' ? 9 : fast ? 42 : 26) * this.stiff, z = st.anim === 'limp' ? 0.4 : fast ? 0.64 : 0.58;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
@@ -412,6 +466,10 @@ class Avatar {
     if (this.flash > 0) this.flash -= dt;
     const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
     this.tumble.rotation.set((st.tumX || 0) + (st.flipX || 0), 0, st.flipZ || 0); this.tumble.position.y = 0.95 - 0.73 * (st.lie || 0);
+    // plant the feet: keep the lowest boot on the floor so legs never sink in (walking, standing, landing, crouching)
+    const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX; this.body.position.y = -0.95 + this.pin;
+    if (pinOk) { const a = this.wp('ftL'), b = this.wp('ftR'); let low = Math.min(a.y, b.y) - this.root.position.y; if (!isFinite(low)) low = 0.1; this.pin = clamp(this.pin + (0.1 - low), -0.4, 0.3); } else this.pin = damp(this.pin, 0, 10, dt);
+    this.body.position.y = -0.95 + this.pin;
     this.blob.visible = (st.lie || 0) < 0.5 && !st.flipX && !st.flipZ; this.root.updateMatrixWorld(true);
   }
 }
@@ -554,6 +612,14 @@ const FX = {
     }
   },
 };
+/* power released along a swinging limb */
+function fxTrail(el, h, s) {
+  s = s || 1;
+  if (el === 'fire') { FX.emit(h.x, h.y, h.z, 3, { kind: 'fire', spd: 0.5, size: 1.15 * s, life: 0.9, jit: 0.15 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'ember', spd: 2.5 }); }
+  else if (el === 'water') { FX.emit(h.x, h.y, h.z, 2, { kind: 'water', spd: 0.6, size: 1.1 * s, life: 0.8, jit: 0.1 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'drop', spd: 2, dy: 1 }); }
+  else if (el === 'earth') { FX.emit(h.x, h.y, h.z, 2, { kind: 'dust', spd: 0.6, size: 0.8 * s, life: 0.7 }); if (Math.random() < 0.5) FX.chunks(h.x, h.y, h.z, 1, 2.5); }
+  else FX.emit(h.x, h.y, h.z, 3, { kind: 'wind', spd: 0.5, size: 1.3 * s, life: 0.7 });
+}
 /* element impact / burst helper (size is a multiplier, ~1) */
 function fxEl(el, x, y, z, n, spd, size) {
   size = size || 1; spd = spd || 4;
@@ -610,8 +676,9 @@ function spawnProj(o) {
   if (p.kind === 'rock') g = solid(GD, toonMat('#7f7a74'), p.r, p.r, p.r, 0.05);
   else if (p.kind === 'fire') { g = new THREE.Group(); const a = new THREE.Sprite(new THREE.SpriteMaterial({ map: PUFF_TEX[0], color: '#ff9a2a', transparent: true, depthWrite: false, fog: false })), b = new THREE.Sprite(new THREE.SpriteMaterial({ map: PUFF_TEX[1], color: '#fff2b0', transparent: true, depthWrite: false, fog: false })); a.scale.set(p.r * 4, p.r * 4, 1); b.scale.set(p.r * 2.4, p.r * 2.4, 1); g.add(a); g.add(b); }
   else if (p.kind === 'water') { g = new THREE.Group(); const a = new THREE.Mesh(GS, WMAT(0.72)), b = new THREE.Mesh(GS, AMAT(0.55)); a.scale.set(p.r * 0.9, p.r * 0.9, p.r * 2.6); b.scale.set(p.r * 0.5, p.r * 0.5, p.r * 1.8); g.add(a); g.add(b); }
+  else if (p.kind === 'crescent') { const col = { fire: '#ff9a2a', water: '#6cc4ff', earth: '#d8c690', wind: '#ffffff' }[p.el] || '#ffffff'; g = new THREE.Group(); const tilt = (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.4), mk = (sc, c, op) => { const m = new THREE.Mesh(GTOR, new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.scale.set(sc, sc, sc * 0.5); m.rotation.z = tilt; g.add(m); }; mk(p.r * 2.6, col, 0.95); mk(p.r * 2.3, '#ffffff', 0.7); mk(p.r * 3.0, col, 0.35); }
   else { g = new THREE.Group(); const m = new THREE.Mesh(GTOR, AMAT(0.75)); m.rotation.x = Math.PI / 2; m.scale.set(p.r * 1.5, p.r * 1.5, p.r * 1.5); g.add(m); }
-  g.position.set(p.x, p.y, p.z); if (p.kind === 'water' || p.kind === 'blade') g.lookAt(p.x + d.x, p.y + d.y, p.z + d.z);
+  g.position.set(p.x, p.y, p.z); if (p.kind === 'water' || p.kind === 'blade' || p.kind === 'crescent') g.lookAt(p.x + d.x, p.y + d.y, p.z + d.z);
   W.scene.add(g); p.mesh = g; M.projs.push(p); return p;
 }
 function endProj(p, explode) {
@@ -620,6 +687,7 @@ function endProj(p, explode) {
   if (k === 'rock') { fxEl('earth', p.x, p.y, p.z, 20, 7, 1.2); FX.ring(p.x, Math.max(0.1, p.y), p.z, 0.4, p.splash + 0.8, 0.35, '#c4b49a'); Snd.play('rock'); }
   else if (k === 'fire') { fxEl('fire', p.x, p.y, p.z, 16, 6, 1.5); FX.emit(p.x, p.y, p.z, 2, { kind: 'glow', size: 2.2 }); FX.ring(p.x, Math.max(0.1, p.y), p.z, 0.4, p.splash + 1.2, 0.35, '#ffb02e'); Snd.play('fire'); }
   else if (k === 'water') { fxEl('water', p.x, p.y, p.z, 18, 6, 1.4); FX.ring(p.x, Math.max(0.1, p.y), p.z, 0.4, p.splash + 0.8, 0.35, '#9fe0ff'); Snd.play('water'); }
+  else if (k === 'crescent') { fxEl(p.el, p.x, p.y, p.z, 20, 7, 1.5); FX.ring(p.x, Math.max(0.1, p.y), p.z, 0.4, p.splash + 1.2, 0.35, '#ffffff'); Snd.play('big'); }
   else { fxEl('wind', p.x, p.y, p.z, 10, 5, 1.1); FX.ring(p.x, Math.max(0.1, p.y), p.z, 0.3, 1.8, 0.25, '#ffffff'); }
   G.shake = Math.max(G.shake, 0.3);
   if (p.splash > 0 && foe && !foe.ko && !p.hitFoe) {
@@ -634,6 +702,7 @@ function updateProjs(dt) {
     if (p.kind === 'rock') { p.mesh.rotation.x += 6 * dt; p.mesh.rotation.z += 4 * dt; FX.emit(p.x, p.y, p.z, 1, { kind: 'dust', spd: 0.8, size: 0.5, life: 0.6 }); if (Math.random() < 0.25) FX.chunks(p.x, p.y, p.z, 1, 2); }
     else if (p.kind === 'fire') { FX.emit(p.x, p.y, p.z, 2, { kind: 'fire', spd: 0.8, dx: -p.vx * 0.05, dy: 0.6, dz: -p.vz * 0.05, size: 1.1, life: 1.1 }); if (Math.random() < 0.5) FX.emit(p.x, p.y, p.z, 1, { kind: 'ember', spd: 2 }); }
     else if (p.kind === 'water') { FX.emit(p.x, p.y, p.z, 1, { kind: 'water', spd: 0.8, size: 0.8, life: 0.8 }); if (Math.random() < 0.6) FX.emit(p.x, p.y, p.z, 1, { kind: 'drop', spd: 1.5 }); }
+    else if (p.kind === 'crescent') { for (let k = 0; k < 2; k++) fxTrail(p.el, { x: p.x + (Math.random() - 0.5) * p.r * 1.8, y: p.y + (Math.random() - 0.5) * p.r * 1.8, z: p.z + (Math.random() - 0.5) * p.r * 1.8 }, 1.1); }
     else FX.emit(p.x, p.y, p.z, 1, { kind: 'wind', spd: 0.6, size: 0.6, life: 0.7 });
     if (p.life <= 0 || p.y < p.r * 0.4 || Math.abs(p.x) > CFG.HX || Math.abs(p.z) > CFG.HZ || p.y > 14) { endProj(p, true); continue; }
     const c = hitsColl(p.x, p.y, p.z, p.r * 0.5);
@@ -715,10 +784,17 @@ function updateRuns(dt) { for (let i = M.runs.length - 1; i >= 0; i--) { const r
 function clampArena(x, z, m) { return [clamp(x, -CFG.HX + m, CFG.HX - m), clamp(z, -CFG.HZ + m, CFG.HZ - m)]; }
 
 /* ---------- the four elements: names, costs, cooldowns and effects ---------- */
+/* SCYTHE: launch off the ground, arch back, then bend into a flying leg strike that throws a crescent of the element at the enemy */
+function scythe(name, el) {
+  return { name, cost: 28, cd: 7, anim: 'skystrike', dur: 0.8, fire: 0.34, slow: 1, launchAt: 0.15,
+    launch(f, I) { const d = I.aimDir, hl = Math.hypot(d.x, d.z) || 1; f.vy = 13.5; f.grounded = false; f.coyote = 0; f.vx += d.x / hl * 10; f.vz += d.z / hl * 10; fxEl(el, f.x, f.y + 0.2, f.z, 8, 4, 1); FX.ring(f.x, f.y + 0.1, f.z, 0.3, 2.2, 0.3, '#ffffff'); Snd.play('jump'); G.fovK = 0.5; },
+    go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'crescent', el, x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 1.0, dmg: 16, kb: 13, up: 5, heavy: true, splash: 1.6, life: 1.1 }); fxEl(el, h.x, h.y, h.z, 10, 5, 1.2); G.shake = Math.max(G.shake, 0.35); Snd.play(el === 'earth' ? 'rock' : el === 'fire' ? 'fire' : el === 'water' ? 'water' : 'wind'); } };
+}
 const CAST = {
   earth: {
-    names: ['STONE FIST', 'BOULDER KICK', 'SPIRE WALL', 'STONE ARMOR', 'ROCK RISE', 'QUAKE WAVE'],
-    rmb: { name: 'BOULDER KICK', cost: 12, cd: 1.3, anim: 'kick', dur: 0.5, fire: 0.24, slow: 0.35,
+    names: ['STONE FIST', 'BOULDER KICK', 'SPIRE WALL', 'STONE ARMOR', 'ROCK RISE', 'QUAKE WAVE', 'STONE SCYTHE'],
+    r: scythe('STONE SCYTHE', 'earth'),
+    rmb: { name: 'BOULDER KICK', cost: 12, cd: 1.3, anim: 'sweep', dur: 0.5, fire: 0.24, slow: 0.35,
       go(f, I) { const [fx, fz] = fwdOf(f.face), d = I.aimDir; spawnProj({ owner: f, kind: 'rock', x: f.x + fx * 0.9, y: f.y + 0.9, z: f.z + fz * 0.9, dx: d.x, dy: d.y, dz: d.z, spd: 44, g: 6, r: 0.62, dmg: 15, kb: 13, up: 3, heavy: true, splash: 1.8, life: 2 }); fxEl('earth', f.x + fx, f.y + 0.3, f.z + fz, 8, 5, 1); Snd.play('whoosh'); G.shake = Math.max(G.shake, 0.2); } },
     q: { name: 'SPIRE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.62, fire: 0.28, slow: 0.25,
       go(f) { for (let i = -2; i <= 2; i++) { const a = f.face + i * 0.42; addSpire(f, f.x + Math.sin(a) * 3.6, f.z + Math.cos(a) * 3.6, 3.4 - Math.abs(i) * 0.3 + (i === 0 ? 0.5 : 0), 1.0, 45, 9); } FX.ring(f.x, 0.1, f.z, 0.5, 4, 0.4, '#c4b49a'); FX.crack(f.x + Math.sin(f.face) * 3.2, f.z + Math.cos(f.face) * 3.2, 3.6); G.shake = Math.max(G.shake, 0.4); Snd.play('rock'); } },
@@ -736,9 +812,10 @@ const CAST = {
       } },
   },
   fire: {
-    names: ['FIRE FIST', 'FIREBALL', 'FLAME STREAM', 'LIGHTNING', 'FIRE JET', 'FIRE PILLAR'],
-    rmb: { name: 'FIREBALL', cost: 14, cd: 1.2, anim: 'throw', dur: 0.38, fire: 0.16, slow: 0.4,
-      go(f, I) { const h = f.handPos('R'), d = I.aimDir; spawnProj({ owner: f, kind: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 0.55, dmg: 13, kb: 10, up: 2, splash: 2.4, life: 2.2 }); Snd.play('fire'); } },
+    names: ['FIRE FIST', 'FIREBALL', 'FLAME STREAM', 'LIGHTNING', 'FIRE JET', 'FIRE PILLAR', 'FLAME SCYTHE'],
+    r: scythe('FLAME SCYTHE', 'fire'),
+    rmb: { name: 'FIREBALL', cost: 14, cd: 1.2, anim: 'sweep', dur: 0.38, fire: 0.16, slow: 0.4,
+      go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 0.55, dmg: 13, kb: 10, up: 2, splash: 2.4, life: 2.2 }); Snd.play('fire'); } },
     q: { name: 'FLAME STREAM', cost: 30, cd: 8, anim: 'stream', dur: 1.3, fire: 0.22, slow: 0.55, channel: true,
       go() { Snd.play('fire'); },
       tick(f, dt, a, foe) {
@@ -778,9 +855,10 @@ const CAST = {
       } },
   },
   water: {
-    names: ['WATER FIST', 'WATER WHIP', 'ICE WALL', 'ICE SPIKES', 'WAVE RIDE', 'TSUNAMI'],
-    rmb: { name: 'WATER WHIP', cost: 12, cd: 1.1, anim: 'throw', dur: 0.36, fire: 0.15, slow: 0.4,
-      go(f, I) { const h = f.handPos('R'), d = I.aimDir; spawnProj({ owner: f, kind: 'water', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 46, g: 2, r: 0.5, dmg: 12, kb: 11, up: 2, splash: 1.7, life: 1.6 }); Snd.play('water'); } },
+    names: ['WATER FIST', 'WATER WHIP', 'ICE WALL', 'ICE SPIKES', 'WAVE RIDE', 'TSUNAMI', 'TIDE SCYTHE'],
+    r: scythe('TIDE SCYTHE', 'water'),
+    rmb: { name: 'WATER WHIP', cost: 12, cd: 1.1, anim: 'sweep', dur: 0.36, fire: 0.15, slow: 0.4,
+      go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'water', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 46, g: 2, r: 0.5, dmg: 12, kb: 11, up: 2, splash: 1.7, life: 1.6 }); Snd.play('water'); } },
     q: { name: 'ICE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.55, fire: 0.24, slow: 0.25,
       go(f) { const [fx, fz] = fwdOf(f.face), ax = Math.abs(fx) > Math.abs(fz); addSlab(f, f.x + fx * 3.4, f.z + fz * 3.4, ax ? 0.9 : 6, ax ? 6 : 0.9, 3.2, 55, 7, 'ice'); G.shake = Math.max(G.shake, 0.25); } },
     e: { name: 'ICE SPIKES', cost: 28, cd: 9, anim: 'slam', dur: 0.6, fire: 0.26, slow: 0.25,
@@ -808,9 +886,10 @@ const CAST = {
       } },
   },
   wind: {
-    names: ['AIR FIST', 'AIR BLADE', 'CYCLONE', 'GALE BLAST', 'GUST LEAP', 'TORNADO'],
-    rmb: { name: 'AIR BLADE', cost: 10, cd: 0.9, anim: 'throw', dur: 0.34, fire: 0.14, slow: 0.45,
-      go(f, I) { const h = f.handPos('R'), d = I.aimDir; spawnProj({ owner: f, kind: 'blade', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 52, r: 0.7, dmg: 11, kb: 8, up: 1.5, splash: 0, life: 1.2 }); Snd.play('wind'); } },
+    names: ['AIR FIST', 'AIR BLADE', 'CYCLONE', 'GALE BLAST', 'GUST LEAP', 'TORNADO', 'GALE SCYTHE'],
+    r: scythe('GALE SCYTHE', 'wind'),
+    rmb: { name: 'AIR BLADE', cost: 10, cd: 0.9, anim: 'sweep', dur: 0.34, fire: 0.14, slow: 0.45,
+      go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'blade', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 52, r: 0.7, dmg: 11, kb: 8, up: 1.5, splash: 0, life: 1.2 }); Snd.play('wind'); } },
     q: { name: 'CYCLONE', cost: 30, cd: 9, anim: 'spin', dur: 2.0, fire: 0.1, slow: 0.5, spin: true,
       go(f) { const g = makeVortex(2.0, 3.6, 4, 0.3); g.position.set(f.x, f.y, f.z); addTemp(g); const v = { g, owner: f, life: 2.3, follow: true, cast: true }; M.vorts.push(v); f.act.vort = v; Snd.play('wind'); FX.ring(f.x, 0.1, f.z, 0.5, 4, 0.4, '#ffffff'); },
       tick(f, dt, a, foe) {
@@ -850,18 +929,20 @@ const CAST = {
 
 /* ---------- the fighter ---------- */
 class Fighter {
-  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
+  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
-    Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: CFG.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: CFG.dashMax, dashRc: 0,
-      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
+    Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
+      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
     this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false);
   }
   handPos(side) { return this.av.wp('h' + side); }
+  swingPos() { const a = this.act; if (a && a.def && a.def.anim === 'skystrike') return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
 
   hurt(src, dmg, kx, kz, o) {
     o = o || {};
     if (this.remote) { if (M.st !== 'fight' || this.ko) return false; this.av.flash = 0.18; if (src && src.isP) M.hitMark = 0.15; if (!(o.stun === 0 || o.keep)) { fxEl(src ? src.el : 'earth', this.x, this.y + 1.1, this.z, o.heavy ? 18 : 9, o.heavy ? 8 : 5, o.heavy ? 1.4 : 1); FX.ring(this.x, this.y + 1.1, this.z, 0.2, o.heavy ? 2.2 : 1.2, 0.25, '#ffffff'); Snd.play(o.heavy ? 'big' : 'hit'); G.shake = Math.max(G.shake, o.heavy ? 0.6 : 0.25); G.hitstop = Math.max(G.hitstop, o.heavy ? 0.07 : 0.035); } return true; }
     if (this.ko || this.iT > 0 || this.rag.on || M.st !== 'fight') return false;
+    if (src && src.dmgMul) dmg *= src.dmgMul;
     if (this.frozenT > 0) { dmg *= 1.5; this.dropIce(true); this.frozenT = 0; this.stunT = 0; o = Object.assign({}, o, { heavy: true, up: Math.max(o.up || 0, 5) }); }
     else if (this.armorT > 0) { dmg *= 0.45; o = Object.assign({}, o, { stun: 0, keep: true, heavy: false, up: 0 }); FX.chunks(this.x, this.y + 1.1, this.z, 3, 4, '#8a8479'); }
     this.combatT = 3;
@@ -895,8 +976,8 @@ class Fighter {
     if (this.remote) { this.pupUpdate(dt, foe); return; }
     this.I = I; for (const k in this.cds) if (this.cds[k] > 0) this.cds[k] -= dt;
     if (this.iT > 0) this.iT -= dt; if (this.comboT > 0) this.comboT -= dt; if (this.clingCd > 0) this.clingCd -= dt;
-    if (this.dashCh < CFG.dashMax) { this.dashRc += dt; if (this.dashRc >= CFG.dashRecharge) { this.dashRc = 0; this.dashCh++; } } else this.dashRc = 0;
-    if (this.flowIdle > 0) this.flowIdle -= dt; else this.flow = Math.min(CFG.flowMax, this.flow + CFG.flowRegen * dt);
+    if (this.dashCh < this.dashMax) { this.dashRc += dt; if (this.dashRc >= CFG.dashRecharge) { this.dashRc = 0; this.dashCh++; } } else this.dashRc = 0;
+    if (this.flowIdle > 0) this.flowIdle -= dt; else this.flow = Math.min(CFG.flowMax, this.flow + CFG.flowRegen * this.flowMul * dt);
     if (this.combatT > 0) this.combatT -= dt; if (foe && Math.hypot(foe.x - this.x, foe.z - this.z) < 8 && M.st === 'fight') this.combatT = Math.max(this.combatT, 0.5);
     if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
     if (this.frozenT > 0) { this.frozenT -= dt; this.stunT = Math.max(this.stunT, 0.06); if (this.frozenT <= 0) { this.dropIce(true); this.stunT = 0; } }
@@ -913,7 +994,7 @@ class Fighter {
     if (s.fz && !this.iceG) { this.frozenT = 1; this.showIce(); } else if (!s.fz && this.iceG) { this.frozenT = 0; this.dropIce(true); } else this.frozenT = s.fz ? 1 : 0;
     if (s.fd && !this.pfd) this.flip = { a: 0, dir: s.fd, rate: TAU / 0.62 }; if (!s.fd) this.flip = null; this.pfd = s.fd;
     if (!s.ac && this.act && this.act.t > 0.3 && this.act.type !== 'dash') this.act = null;
-    this.face = s.f;
+    this.face = s.f; this.maxHp = s.mh || CFG.maxHp; this.dmgMul = s.dm || 1; this.stance = s.sc | 0;
   }
   pupUpdate(dt, foe) {
     const s = this.snap; this.I = this.I || { mx: 0, mz: 0, faceYaw: this.face, aimDir: V3(0, 0, 1), aimPt: V3(), fwdIntent: false };
@@ -925,12 +1006,13 @@ class Fighter {
     if (this.act) this.control(dt, this.I, foe);
     if (!this.ko) this.handFx(); this.sync(dt);
   }
-  remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false }; }
+  remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false, i: m.i || 0 }; }
   remoteAtk(m) { this.face = m.fy; this.combatT = 3; this.act = { type: 'atk', i: m.i, t: 0, dur: [0.24, 0.24, 0.4, 0.36][m.i] || 0.3, fired: false }; Snd.play('swing'); }
   remoteDash(m) { this.act = { type: 'dash', t: 0, dur: CFG.dashT, dx: m.dx, dz: m.dz }; FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -m.dx * 6, dz: -m.dz * 6, size: 0.9 }); Snd.play('dash'); }
   handFx() {
     const r = Math.random(); let h; const A = this.act;
     if (A && A.type === 'cast' && A.def.charge && !A.fired) { for (const S of ['L', 'R']) { h = this.handPos(S); FX.emit(h.x, h.y, h.z, 1, { kind: 'spark', spd: 4, size: 1 }); } if (Math.random() < 0.5) { h = this.handPos('R'); FX.bolt(h.x, h.y, h.z, h.x + rnd(-1.2, 1.2), h.y + rnd(-1, 1), h.z + rnd(-1.2, 1.2), 0.09, '#9fd0ff', 0.05); } FX.light(this.x, this.y + 1.2, this.z, '#8ac0ff', 2.5, 0.12); }
+    if (A && A.type === 'cast' && (A.def.anim === 'sweep' || A.def.anim === 'skystrike')) { const u = A.t / A.dur; if (u > 0.3 && u < (A.def.anim === 'sweep' ? 0.72 : 0.8)) { if (A.def.anim === 'sweep' && (A.i | 0) === 2) { fxTrail(this.el, this.handPos('L'), 1); fxTrail(this.el, this.handPos('R'), 1); } else fxTrail(this.el, this.swingPos(), 1.2); } }
     if (this.armorG) { const t = G.t; for (const p of this.armorPl) { const a = p.a + t * 2.4, rr = p.r; p.m.position.set(this.x + Math.cos(a) * rr, this.y + p.y, this.z + Math.sin(a) * rr); p.m.rotation.set(t * 1.7 + p.a, -a, t); } }
     if (this.el === 'fire' && r < 0.6) { h = this.handPos(r < 0.3 ? 'L' : 'R'); FX.emit(h.x, h.y, h.z, 1, { kind: 'fire', spd: 0.4, dy: 1.3, size: 0.5, life: 0.7 }); }
     else if (this.el === 'water' && r < 0.12) { h = this.handPos(r < 0.06 ? 'L' : 'R'); FX.emit(h.x, h.y, h.z, 1, { kind: 'drop', spd: 0.3 }); }
@@ -947,14 +1029,15 @@ class Fighter {
     }
     if (!this.act && !this.cling && !this.mantle && this.stunT <= 0 && canAct) {
       if (I.lmb) this.startAtk(I, foe);
-      else for (const k of ['rmb', 'q', 'e', 'c', 'f']) if (I[k]) { if (this.cast(k, I)) break; }
+      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r']) if (I[k]) { if (this.cast(k, I)) break; }
     }
     const A = this.act; if (!A) return; A.t += dt;
     if (A.type === 'atk') {
       if (!A.fired && A.t >= A.dur * 0.42) { A.fired = true; this.meleeHit(A, foe); }
       if (A.t >= A.dur) this.act = null;
     } else if (A.type === 'cast') {
-      const d = A.def; if (!A.fired && A.t >= d.fire) { A.fired = true; d.go(this, I, foe); if (this.act !== A) return; }
+      const d = A.def; if (d.launchAt != null && !A.launched && A.t >= d.launchAt) { A.launched = true; d.launch(this, I); }
+      if (!A.fired && A.t >= d.fire) { A.fired = true; d.go(this, I, foe); if (this.act !== A) return; }
       if (A.fired && d.tick) { if (!d.spin) this.face = dampAng(this.face, I.faceYaw, 20, dt); d.tick(this, dt, A, foe); }
       if (A.t >= A.dur) this.act = null;
     } else if (A.type === 'dash') {
@@ -986,9 +1069,10 @@ class Fighter {
     }
   }
   cast(k, I) {
-    const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false;
+    const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
     this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false };
-    if (this === M.p && Net.on) Net.send({ t: 'cast', k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
+    if (d.anim === 'sweep') { this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI; }
+    if (this === M.p && Net.on) Net.send({ t: 'cast', i: this.act.i || 0, k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
     return true;
   }
 
@@ -1063,11 +1147,12 @@ class Fighter {
     if (this.cling) this.face = Math.atan2(-this.cling.nx, -this.cling.nz);
     let anim = 'guard', u = 0, i = 0, tumX = 0, lie = 0;
     if (this.rag.on || this.ko) { tumX = this.rag.spin; lie = clamp(-this.rag.spin / (Math.PI / 2), 0, 1); anim = this.rag.up ? 'getup' : (this.grounded && this.rag.t > 0.35 ? 'lie' : 'limp'); u = this.rag.up ? sm01(this.rag.ut / 0.4) : 0; if (this.ko && this.grounded) anim = 'lie'; }
+    else if (M.st === 'ko' && !this.ko && ((M.winner === 0 && this === M.p) || (M.winner === 1 && this === M.e)) && this.grounded) anim = 'win';
     else if (this.stunT > 0) anim = 'hit';
     else if (this.mantle) anim = 'mantle';
     else if (this.cling) anim = 'cling';
     else if (a && a.type === 'atk') { anim = 'punch'; i = a.i; u = a.t / a.dur; }
-    else if (a && a.type === 'cast') { anim = a.def.anim; u = a.t / a.dur; }
+    else if (a && a.type === 'cast') { anim = a.def.anim; u = a.t / a.dur; i = a.i || 0; }
     else if (a && a.type === 'dash') anim = 'dash';
     else if (a && a.type === 'jet') anim = 'jet';
     else if (a && a.type === 'ride') anim = 'surf';
@@ -1087,7 +1172,7 @@ class Fighter {
     const combat = !this.isP || this.combatT > 0;
     if (this.frozenT > 0 && this.iceG) this.iceG.position.set(this.x, this.y, this.z);
     this.av.root.position.set(this.x, this.y, this.z); this.av.root.rotation.y = this.face;
-    this.av.update(this.frozenT > 0 ? 0 : dt, { anim, u, i, spd: Math.hypot(this.vx, this.vz) / CFG.run, vy: this.vy, tumX, lie, climb: this.cling && this.vy > 0.5 ? 1 : 0, combat, lean: this.lean, bank: this.bank, flipX, flipZ: 0 });
+    this.av.update(this.frozenT > 0 ? 0 : dt, { anim, u, i, spd: Math.hypot(this.vx, this.vz) / CFG.run, vy: this.vy, tumX, lie, climb: this.cling && this.vy > 0.5 ? 1 : 0, combat, lean: this.lean, bank: this.bank, flipX, flipZ: 0, stance: this.stance, grounded: this.grounded });
   }
 }
 
@@ -1097,7 +1182,7 @@ function aiIntent(f, foe, dt) {
   const dx = foe.x - f.x, dz = foe.z - f.z, dist = Math.hypot(dx, dz) || 0.001, ang = Math.atan2(dx, dz), fx = dx / dist, fz = dz / dist, sx = -fz, sz = fx;
   ai.t -= dt; if (ai.t <= 0) { ai.t = D.react * rnd(1.2, 3.2); if (Math.random() < 0.6) ai.str = -ai.str; }
   ai.hold -= dt; ai.jumpT -= dt;
-  const I = { mx: 0, mz: 0, faceYaw: ang, jump: false, dash: false, lmb: false, rmb: false, q: false, e: false, c: false, f: false, fwdIntent: true, aimDir: V3(), aimPt: V3() };
+  const I = { mx: 0, mz: 0, faceYaw: ang, jump: false, dash: false, lmb: false, rmb: false, q: false, e: false, c: false, f: false, r: false, fwdIntent: true, aimDir: V3(), aimPt: V3() };
   const mvF = dist > 3.0 ? 1 : (dist < 1.6 ? -0.5 : 0.1), mvS = ai.str * (dist < 10 ? 0.55 : 0.15);
   I.mx = fx * mvF + sx * mvS; I.mz = fz * mvF + sz * mvS;
   const spdNow = Math.hypot(f.vx, f.vz); ai.blk = (spdNow < 1.2 && f.grounded && !f.act && f.stunT <= 0) ? ai.blk + dt : 0;
@@ -1117,6 +1202,7 @@ function aiIntent(f, foe, dt) {
     else if (f.el === 'water' && dist > 4 && dist < 15 && ready('e') && Math.random() < D.abil * dt * 0.5) I.e = true;
     else if (f.el === 'wind' && dist < 8 && ready('e') && Math.random() < D.abil * dt * 0.7) I.e = true;
     else if (f.el === 'earth' && f.armorT <= 0 && ready('e') && Math.random() < D.abil * dt * 0.4) I.e = true;
+    else if (dist > 4 && dist < 18 && ready('r') && Math.random() < D.abil * dt * 0.4) I.r = true;
     else if (dist > 6 && ready('c') && Math.random() < D.abil * dt * 0.35) I.c = true;
     else if (dist > 5 && ready('f') && Math.random() < D.abil * dt * 0.45) I.f = true;
   }
@@ -1126,22 +1212,24 @@ function aiIntent(f, foe, dt) {
 
 /* ---------- rounds ---------- */
 function pickFoe(el) { const o = ELS.filter((e) => e !== el); return o[(Math.random() * o.length) | 0]; }
+function applyProg(f) { const s = Prog.stats(); f.maxHp = s.hp; f.hp = s.hp; f.flowMul = s.flow; f.dmgMul = s.dmg; f.dashMax = s.dash; f.dashCh = s.dash; f.stance = Prog.stance; }
+function xpMul() { return M.net ? 1.2 : [0.6, 1, 1.5][G.diff] || 1; }
 function startMatch(el) {
   M.net = null;
   clearField(); for (const f of [M.p, M.e]) if (f) W.scene.remove(f.av.root);
-  M.p = new Fighter(true, el, LOOKS[el]); const eo = pickFoe(el); M.e = new Fighter(false, eo, Object.assign({}, LOOKS[eo], { skin: '#6b4228' }));
+  M.p = new Fighter(true, el, LOOKS[el]); applyProg(M.p); const eo = pickFoe(el); M.e = new Fighter(false, eo, Object.assign({}, LOOKS[eo], { skin: '#6b4228' })); M.e.stance = (Math.random() * 4) | 0;
   M.wins = [0, 0]; M.round = 1; beginRound();
 }
 function startNetMatch(el, foeEl, host, opp) {
   clearField(); for (const f of [M.p, M.e]) if (f) W.scene.remove(f.av.root);
-  M.net = { host, opp, sentKo: false, peerR: 0, sentR: 0, over: false }; M.p = new Fighter(true, el, LOOKS[el]); M.e = new Fighter(false, foeEl, Object.assign({}, LOOKS[foeEl], { skin: '#6b4228' }), true); M.e.name = opp.name || 'OPPONENT';
+  M.net = { host, opp, sentKo: false, peerR: 0, sentR: 0, over: false }; M.p = new Fighter(true, el, LOOKS[el]); M.e = new Fighter(false, foeEl, Object.assign({}, LOOKS[foeEl], { skin: '#6b4228' }), true); applyProg(M.p); M.e.name = opp.name || 'OPPONENT';
   M.wins = [0, 0]; M.round = 1; beginRound();
 }
 function beginRound() {
   clearField(); const hs = M.net && !M.net.host ? -1 : 1; M.p.reset(-14 * hs, 0, Math.PI / 2 * hs); M.e.reset(14 * hs, 0, -Math.PI / 2 * hs); if (M.net) { M.net.sentKo = false; M.e.snap = null; M.e.tx = null; M.e.pfd = 0; } CAM.yaw = Math.PI / 2 * hs; CAM.pitch = 0.18; CAM.snap = true; M.roundT = CFG.roundTime; M.st = 'intro'; M.stT = 0; UI.banner('ROUND ' + M.round, 1.6);
 }
 function roundOver(winner) {
-  M.st = 'ko'; M.stT = 0; M.winner = winner; if (winner >= 0) M.wins[winner]++;
+  M.st = 'ko'; M.stT = 0; M.winner = winner; if (winner >= 0) M.wins[winner]++; { const lv = Prog.add((winner === 0 ? 25 : winner === 1 ? 8 : 12) * xpMul()); if (lv) UI.levelUp(lv); }
   UI.banner(winner === 0 ? 'YOU WIN THE ROUND' : winner === 1 ? 'ROUND LOST' : 'DRAW', 2.4); Snd.play(winner === 0 ? 'win' : 'ko');
 }
 function updateMatch(dt) {
@@ -1175,7 +1263,7 @@ const IN = {
   clear() { this.q = {}; this.held.lmb = false; },
   lock() { if (TOUCH) return; const cv = $('gl'); try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } },
   init() {
-    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'f' };
+    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'r' };
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (map[e.code]) e.preventDefault(); return; } this.keys[e.code] = true; Snd.init();
       const a = map[e.code]; if (a) { this.press(a); e.preventDefault(); }
@@ -1239,7 +1327,7 @@ function playerIntent() {
     const ex = e.x - o.x, ey = e.y + 1.1 - o.y, ez = e.z - o.z, el = Math.hypot(ex, ey, ez) || 1;
     if (el > 3 && (dir.x * ex + dir.y * ey + dir.z * ez) / el > Math.cos(0.11)) { dir = V3(ex / el, ey / el, ez / el); pt = V3(e.x, e.y + 1.1, e.z); }
   }
-  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), e: IN.take('e'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
+  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), e: IN.take('e'), r: IN.take('r'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
 }
 
 function updateCamera(dt) {
@@ -1255,7 +1343,7 @@ function updateCamera(dt) {
   const fov = (W.cam.aspect < 1.2 ? 72 : 62) + G.fovK * 12 + Math.min(1, Math.hypot(p.vx, p.vz) / CFG.run) * 3; if (Math.abs(fov - CAM.fov) > 0.05) { CAM.fov = fov; W.cam.fov = fov; W.cam.updateProjectionMatrix(); }
 }
 /* ============ UI: menu, HUD, banners, pause, results ============ */
-const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f'];
+const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f', 'r'];
 const _pv = new THREE.Vector3();
 const UI = {
   preview: null, bannerT: 0, prevEl: null,
@@ -1271,19 +1359,23 @@ const UI = {
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
     document.querySelectorAll('.dbtn').forEach((b, i) => b.classList.toggle('on', i === G.diff));
-    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['E', C.names[3]], ['C', C.names[4]], ['F / M4', C.names[5]], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['E', C.names[3]], ['C', C.names[4]], ['F / M4', C.names[5]], ['R', C.names[6] + (Prog.skillR() ? '' : ' 🔒 LV3')], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    const lv = Prog.level; $('prog').innerHTML = `<b>LV ${lv}</b><span class="xpb"><i style="width:${Math.round(Prog.frac() * 100)}%"></i></span><em>${lv >= 20 ? 'MAX' : Prog.xp + ' / ' + Prog.need(lv + 1) + ' XP'}</em>`;
+    $('stances').innerHTML = Prog.stanceNames.map((n, i) => `<button class="stb ${Prog.stance === i ? 'on' : ''} ${Prog.stanceOk(i) ? '' : 'lock'}" data-s="${i}">${n}${Prog.stanceOk(i) ? '' : ' 🔒' + Prog.stanceLv[i]}</button>`).join('');
+    document.querySelectorAll('.stb').forEach((b) => { b.onclick = () => { const i = +b.dataset.s; if (!Prog.stanceOk(i)) return; Prog.stance = i; Prog.save(); Snd.play('ui'); this.refresh(); }; });
     this.buildPreview();
   },
+  levelUp(l) { this.banner('LEVEL ' + l, 1.4); Net.toast('LEVEL ' + l + ' · ' + Prog.unlocks(l)); Snd.play('win'); },
   buildPreview() {
     if (this.preview && this.prevEl === G.element) return; if (this.preview) W.scene.remove(this.preview.root);
     this.preview = new Avatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
   },
   menuFrame(dt) {
-    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0 }); }
+    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0, combat: true, stance: Prog.stance, grounded: true }); }
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
-    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e.name, 'DASH', C.c.name, C.f.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F'];
+    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e.name, 'DASH', C.c.name, C.f.name, C.r.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F', 'R'];
     document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
     $('glyphs').textContent = '';
   },
@@ -1310,26 +1402,26 @@ const UI = {
     clearField(); if (M.p) W.scene.remove(M.p.av.root); if (M.e) W.scene.remove(M.e.av.root); M.p = M.e = null; M.st = 'menu'; G.mode = 'menu'; G.paused = false; this.buildPreview();
   },
   matchOver(won, note) {
-    $('overT').textContent = won ? 'VICTORY' : 'DEFEATED'; $('overT').className = won ? 'win' : 'lose'; $('overS').textContent = note || `Rounds ${M.wins[0]} – ${M.wins[1]}`; if (M.net) Net.finish(won);
+    $('overT').textContent = won ? 'VICTORY' : 'DEFEATED'; $('overT').className = won ? 'win' : 'lose'; $('overS').textContent = note || `Rounds ${M.wins[0]} – ${M.wins[1]}`; { const lv = Prog.add((won ? 60 : 15) * xpMul()); if (lv) this.levelUp(lv); } if (M.net) Net.finish(won);
     setTimeout(() => { if (G.mode !== 'fight') return; this.show('over', true); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }, 500);
   },
   hud(dt) {
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) $('banner').style.display = 'none'; }
     const p = M.p, e = M.e; if (!p || !e) return;
-    $('hpf').style.width = (p.hp / CFG.maxHp * 100) + '%'; $('hpt').textContent = Math.ceil(p.hp) + ' / ' + CFG.maxHp;
+    $('hpf').style.width = (p.hp / p.maxHp * 100) + '%'; $('hpt').textContent = Math.ceil(p.hp) + ' / ' + p.maxHp; $('lv').textContent = 'LV ' + Prog.level;
     const fl = p.flow / CFG.flowMax; $('flf').style.width = (fl * 100) + '%'; $('flt').textContent = Math.round(fl * 100) + '%'; $('low').textContent = fl < 0.35 ? 'LOW FLOW' : ''; $('flf').classList.toggle('low', fl < 0.35);
     $('timer').textContent = Math.max(0, Math.ceil(M.roundT)); $('rnd').textContent = 'ROUND ' + M.round + ' · BEST OF 3';
     $('pips').textContent = '●'.repeat(M.wins[0]) + '○'.repeat(2 - Math.min(2, M.wins[0])) + '   |   ' + '○'.repeat(2 - Math.min(2, M.wins[1])) + '●'.repeat(M.wins[1]);
     const C = CAST[p.el];
     document.querySelectorAll('.ab').forEach((el, i) => {
       const k = AB_KEYS[i]; let frac = 0, no = false, txt = '';
-      if (k === 'dash') { frac = p.dashCh >= CFG.dashMax ? 0 : 1 - p.dashRc / CFG.dashRecharge; txt = String(p.dashCh); no = p.dashCh < 1; }
-      else if (k !== 'lmb') { frac = Math.max(0, p.cds[k]) / C[k].cd; no = p.flow < C[k].cost; }
+      if (k === 'dash') { frac = p.dashCh >= p.dashMax ? 0 : 1 - p.dashRc / CFG.dashRecharge; txt = String(p.dashCh); no = p.dashCh < 1; }
+      else if (k !== 'lmb') { frac = Math.max(0, p.cds[k]) / C[k].cd; no = p.flow < C[k].cost; if (k === 'r' && !Prog.skillR()) { no = true; txt = 'LV3'; } }
       el.style.setProperty('--cd', (frac * 360).toFixed(0) + 'deg'); el.classList.toggle('nof', no && frac === 0); el.querySelector('em').textContent = txt;
     });
-    $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / CFG.maxHp < 0.3);
+    $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / p.maxHp < 0.3);
     _pv.set(e.x, e.y + 2.15, e.z); _pv.project(W.cam); const fb = $('foebar'), fn = $('foename');
-    if (_pv.z < 1 && !e.ko) { fb.style.display = 'block'; fb.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth) + 'px'; fb.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight) + 'px'; fb.firstElementChild.style.width = (e.hp / CFG.maxHp * 100) + '%'; if (e.name) { fn.style.display = 'block'; fn.textContent = e.name; fn.style.left = fb.style.left; fn.style.top = fb.style.top; } else fn.style.display = 'none'; } else { fb.style.display = 'none'; fn.style.display = 'none'; }
+    if (_pv.z < 1 && !e.ko) { fb.style.display = 'block'; fb.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth) + 'px'; fb.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight) + 'px'; fb.firstElementChild.style.width = (e.hp / e.maxHp * 100) + '%'; if (e.name) { fn.style.display = 'block'; fn.textContent = e.name; fn.style.left = fb.style.left; fn.style.top = fb.style.top; } else fn.style.display = 'none'; } else { fb.style.display = 'none'; fn.style.display = 'none'; }
   },
 };
 /* ============ online: Firebase Auth + Firestore (profiles, search, ranking, challenges, signalling),
@@ -1360,7 +1452,7 @@ const Net = {
   async onAuth(u) {
     this.user = u; this.me = null; this.stopGlobal();
     if (u) {
-      try { const { fs, D } = this.fb, s = await fs.getDoc(fs.doc(D, 'users', u.uid)); if (s.exists()) { this.me = s.data(); this.startGlobal(); fs.updateDoc(s.ref, { seen: fs.serverTimestamp() }).catch(() => {}); } } catch (e) { this.toast('Profile load failed: ' + e.message); }
+      try { const { fs, D } = this.fb, s = await fs.getDoc(fs.doc(D, 'users', u.uid)); if (s.exists()) { this.me = s.data(); if ((this.me.xp | 0) > Prog.xp) { Prog.xp = this.me.xp | 0; } Prog.save(); this.startGlobal(); fs.updateDoc(s.ref, { seen: fs.serverTimestamp() }).catch(() => {}); } } catch (e) { this.toast('Profile load failed: ' + e.message); }
     }
     OUI.render();
   },
@@ -1467,7 +1559,7 @@ const Net = {
   snapOf(f) {
     const r = f.rag, c = f.cling;
     return { t: 's', n: ++this.seq, x: q2(f.x, 2), y: q2(f.y, 2), z: q2(f.z, 2), vx: q2(f.vx, 1), vy: q2(f.vy, 1), vz: q2(f.vz, 1), f: q2(f.face, 2), g: f.grounded ? 1 : 0, hp: Math.round(f.hp), fl: Math.round(f.flow), rg: r.on ? 1 : 0, rs: q2(r.spin, 2), ru: r.up ? 1 : 0, rt: q2(r.ut, 2),
-      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh };
+      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh, mh: f.maxHp, dm: q2(f.dmgMul, 2), sc: f.stance | 0 };
   },
   recv(raw) {
     let m; try { m = JSON.parse(raw); } catch (e) { return; } const e = M.e;
