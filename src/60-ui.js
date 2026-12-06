@@ -1,5 +1,5 @@
 /* ============ UI: menu, HUD, banners, pause, results ============ */
-const AB_KEYS = ['lmb', 'rmb', 'q', 'dash', 'c', 'f'];
+const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f'];
 const _pv = new THREE.Vector3();
 const UI = {
   preview: null, bannerT: 0, prevEl: null,
@@ -15,7 +15,7 @@ const UI = {
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
     document.querySelectorAll('.dbtn').forEach((b, i) => b.classList.toggle('on', i === G.diff));
-    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['C', C.names[3]], ['F / M4', C.names[4]], ['SHIFT', 'DASH · 2 charges']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['E', C.names[3]], ['C', C.names[4]], ['F / M4', C.names[5]], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     this.buildPreview();
   },
   buildPreview() {
@@ -27,7 +27,7 @@ const UI = {
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
-    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, 'DASH', C.c.name, C.f.name], keys = ['LMB', 'RMB', 'Q', 'SHIFT', 'C', 'F'];
+    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e.name, 'DASH', C.c.name, C.f.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F'];
     document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
     $('glyphs').textContent = '';
   },
