@@ -1,0 +1,72 @@
+/* ============ UI: menu, HUD, banners, pause, results ============ */
+const AB_KEYS = ['lmb', 'rmb', 'q', 'dash', 'c', 'f'];
+const _pv = new THREE.Vector3();
+const UI = {
+  preview: null, bannerT: 0, prevEl: null,
+  init() {
+    document.querySelectorAll('.el').forEach((b) => { b.onclick = () => { G.element = b.dataset.el; Snd.init(); Snd.play('ui'); this.refresh(); }; });
+    const dg = $('diffs'); dg.innerHTML = ''; DIFFS.forEach((d, i) => { const b = document.createElement('button'); b.className = 'dbtn'; b.textContent = d.name; b.onclick = () => { G.diff = i; Snd.init(); Snd.play('ui'); this.refresh(); }; dg.appendChild(b); });
+    $('play').onclick = () => { Snd.init(); Snd.play('ui'); this.start(); };
+    $('btnPause').onclick = () => this.setPause(!G.paused); $('resume').onclick = () => { this.setPause(false); IN.lock(); }; $('quit').onclick = () => this.toMenu();
+    $('again').onclick = () => this.start(); $('tomenu').onclick = () => this.toMenu();
+    if (TOUCH) document.body.classList.add('touch');
+    this.refresh();
+  },
+  refresh() {
+    document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
+    document.querySelectorAll('.dbtn').forEach((b, i) => b.classList.toggle('on', i === G.diff));
+    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['C', C.names[3]], ['F / M4', C.names[4]], ['SHIFT', 'DASH · 2 charges']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    this.buildPreview();
+  },
+  buildPreview() {
+    if (this.preview && this.prevEl === G.element) return; if (this.preview) W.scene.remove(this.preview.root);
+    this.preview = new Avatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
+  },
+  menuFrame(dt) {
+    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0 }); }
+    W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
+  },
+  setNames() {
+    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, 'DASH', C.c.name, C.f.name], keys = ['LMB', 'RMB', 'Q', 'SHIFT', 'C', 'F'];
+    document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
+    $('glyphs').textContent = '';
+  },
+  start() {
+    if (this.preview) { W.scene.remove(this.preview.root); this.preview = null; this.prevEl = null; }
+    IN.clear(); G.paused = false; G.mode = 'fight'; this.show('menu', false); this.show('over', false); this.show('pause', false); this.show('hud', true); document.body.classList.add('fighting');
+    startMatch(G.element); this.setNames(); IN.lock();
+  },
+  show(id, on) { $(id).classList.toggle('show', on); },
+  banner(txt, sec) { const b = $('banner'); b.textContent = txt; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); b.style.display = 'block'; this.bannerT = sec; },
+  setPause(v) {
+    if (G.mode !== 'fight' || M.st === 'over') return; G.paused = v; this.show('pause', v); IN.clear();
+    if (v && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
+  },
+  toMenu() {
+    this.show('pause', false); this.show('over', false); this.show('hud', false); this.show('menu', true); document.body.classList.remove('fighting');
+    if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
+    clearField(); if (M.p) W.scene.remove(M.p.av.root); if (M.e) W.scene.remove(M.e.av.root); M.p = M.e = null; M.st = 'menu'; G.mode = 'menu'; G.paused = false; this.buildPreview();
+  },
+  matchOver(won) {
+    $('overT').textContent = won ? 'VICTORY' : 'DEFEATED'; $('overT').className = won ? 'win' : 'lose'; $('overS').textContent = `Rounds ${M.wins[0]} – ${M.wins[1]}`;
+    setTimeout(() => { if (G.mode !== 'fight') return; this.show('over', true); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }, 500);
+  },
+  hud(dt) {
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) $('banner').style.display = 'none'; }
+    const p = M.p, e = M.e; if (!p || !e) return;
+    $('hpf').style.width = (p.hp / CFG.maxHp * 100) + '%'; $('hpt').textContent = Math.ceil(p.hp) + ' / ' + CFG.maxHp;
+    const fl = p.flow / CFG.flowMax; $('flf').style.width = (fl * 100) + '%'; $('flt').textContent = Math.round(fl * 100) + '%'; $('low').textContent = fl < 0.35 ? 'LOW FLOW' : ''; $('flf').classList.toggle('low', fl < 0.35);
+    $('timer').textContent = Math.max(0, Math.ceil(M.roundT)); $('rnd').textContent = 'ROUND ' + M.round + ' · BEST OF 3';
+    $('pips').textContent = '●'.repeat(M.wins[0]) + '○'.repeat(2 - Math.min(2, M.wins[0])) + '   |   ' + '○'.repeat(2 - Math.min(2, M.wins[1])) + '●'.repeat(M.wins[1]);
+    const C = CAST[p.el];
+    document.querySelectorAll('.ab').forEach((el, i) => {
+      const k = AB_KEYS[i]; let frac = 0, no = false, txt = '';
+      if (k === 'dash') { frac = p.dashCh >= CFG.dashMax ? 0 : 1 - p.dashRc / CFG.dashRecharge; txt = String(p.dashCh); no = p.dashCh < 1; }
+      else if (k !== 'lmb') { frac = Math.max(0, p.cds[k]) / C[k].cd; no = p.flow < C[k].cost; }
+      el.style.setProperty('--cd', (frac * 360).toFixed(0) + 'deg'); el.classList.toggle('nof', no && frac === 0); el.querySelector('em').textContent = txt;
+    });
+    $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / CFG.maxHp < 0.3);
+    _pv.set(e.x, e.y + 2.15, e.z); _pv.project(W.cam); const fb = $('foebar');
+    if (_pv.z < 1 && !e.ko) { fb.style.display = 'block'; fb.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth) + 'px'; fb.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight) + 'px'; fb.firstElementChild.style.width = (e.hp / CFG.maxHp * 100) + '%'; } else fb.style.display = 'none';
+  },
+};
