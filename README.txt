@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.2 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.3 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -12,3 +12,11 @@ Touch: left joystick, drag the right side to look, on-screen ability buttons + J
 Run: serve this folder over http(s) (e.g. python3 -m http.server) and open index.html. Needs internet once for three.js (cdn).
 Rebuild after editing src/: sh build.sh
 All tuning numbers live in 00-core.js (CFG, DIFFS) and the CAST table in 40-combat.js.
+
+
+v0.3 changes
+- New avatar: athletic V-shaped fighter with face, sleeveless top, wraps, boots; loose spring rig (overshoot/follow-through), relaxed idle vs fighting stance, lean into acceleration and bank into turns.
+- Acrobatics: Space again in air = somersault (tuck + full rotation), wall-jump = flip leap, LMB in air = flying kick, 3rd punch = spin kick.
+- New slot E: Earth STONE ARMOR (orbiting plates, 55% damage cut, no stagger), Fire LIGHTNING (charged jagged bolt, stun), Water ICE SPIKES (freezes; hitting a frozen foe shatters it for x1.5), Wind GALE BLAST (cone push, reflects projectiles). Water Q is now ICE WALL.
+- FX: denser additive fire with smoke, spark/ice kinds, lightning bolts, flash lights, ground cracks, coloured debris.
+Not verified in a real browser (logic tested headless only).
