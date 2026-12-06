@@ -31,7 +31,13 @@ const UI = {
     document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
     $('glyphs').textContent = '';
   },
+  startNet(el, foeEl, host, opp) {
+    if (this.preview) { W.scene.remove(this.preview.root); this.preview = null; this.prevEl = null; }
+    IN.clear(); G.paused = false; G.mode = 'fight'; this.show('menu', false); this.show('over', false); this.show('pause', false); this.show('hud', true); document.body.classList.add('fighting');
+    startNetMatch(el, foeEl, host, opp); this.setNames(); IN.lock(); $('again').style.display = 'none'; if (!TOUCH) Net.toast('Click the game to capture the mouse');
+  },
   start() {
+    $('again').style.display = '';
     if (this.preview) { W.scene.remove(this.preview.root); this.preview = null; this.prevEl = null; }
     IN.clear(); G.paused = false; G.mode = 'fight'; this.show('menu', false); this.show('over', false); this.show('pause', false); this.show('hud', true); document.body.classList.add('fighting');
     startMatch(G.element); this.setNames(); IN.lock();
@@ -39,16 +45,16 @@ const UI = {
   show(id, on) { $(id).classList.toggle('show', on); },
   banner(txt, sec) { const b = $('banner'); b.textContent = txt; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); b.style.display = 'block'; this.bannerT = sec; },
   setPause(v) {
-    if (G.mode !== 'fight' || M.st === 'over') return; G.paused = v; this.show('pause', v); IN.clear();
+    if (G.mode !== 'fight' || M.st === 'over') return; G.paused = M.net ? false : v; this.show('pause', v); IN.clear();
     if (v && document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
   },
   toMenu() {
-    this.show('pause', false); this.show('over', false); this.show('hud', false); this.show('menu', true); document.body.classList.remove('fighting');
+    Net.leave(); $('again').style.display = ''; this.show('pause', false); this.show('over', false); this.show('hud', false); this.show('menu', true); document.body.classList.remove('fighting');
     if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
     clearField(); if (M.p) W.scene.remove(M.p.av.root); if (M.e) W.scene.remove(M.e.av.root); M.p = M.e = null; M.st = 'menu'; G.mode = 'menu'; G.paused = false; this.buildPreview();
   },
-  matchOver(won) {
-    $('overT').textContent = won ? 'VICTORY' : 'DEFEATED'; $('overT').className = won ? 'win' : 'lose'; $('overS').textContent = `Rounds ${M.wins[0]} – ${M.wins[1]}`;
+  matchOver(won, note) {
+    $('overT').textContent = won ? 'VICTORY' : 'DEFEATED'; $('overT').className = won ? 'win' : 'lose'; $('overS').textContent = note || `Rounds ${M.wins[0]} – ${M.wins[1]}`; if (M.net) Net.finish(won);
     setTimeout(() => { if (G.mode !== 'fight') return; this.show('over', true); if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } } }, 500);
   },
   hud(dt) {
@@ -66,7 +72,7 @@ const UI = {
       el.style.setProperty('--cd', (frac * 360).toFixed(0) + 'deg'); el.classList.toggle('nof', no && frac === 0); el.querySelector('em').textContent = txt;
     });
     $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / CFG.maxHp < 0.3);
-    _pv.set(e.x, e.y + 2.15, e.z); _pv.project(W.cam); const fb = $('foebar');
-    if (_pv.z < 1 && !e.ko) { fb.style.display = 'block'; fb.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth) + 'px'; fb.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight) + 'px'; fb.firstElementChild.style.width = (e.hp / CFG.maxHp * 100) + '%'; } else fb.style.display = 'none';
+    _pv.set(e.x, e.y + 2.15, e.z); _pv.project(W.cam); const fb = $('foebar'), fn = $('foename');
+    if (_pv.z < 1 && !e.ko) { fb.style.display = 'block'; fb.style.left = ((_pv.x * 0.5 + 0.5) * window.innerWidth) + 'px'; fb.style.top = ((-_pv.y * 0.5 + 0.5) * window.innerHeight) + 'px'; fb.firstElementChild.style.width = (e.hp / CFG.maxHp * 100) + '%'; if (e.name) { fn.style.display = 'block'; fn.textContent = e.name; fn.style.left = fb.style.left; fn.style.top = fb.style.top; } else fn.style.display = 'none'; } else { fb.style.display = 'none'; fn.style.display = 'none'; }
   },
 };

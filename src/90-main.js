@@ -9,7 +9,7 @@ function frame(now) {
 }
 function boot() {
   try {
-    buildWorld(); FX.init(W.scene); IN.init(); UI.init();
+    buildWorld(); FX.init(W.scene); IN.init(); UI.init(); OUI.init();
     const ld = $('loading'); if (ld) ld.style.display = 'none';
     requestAnimationFrame(frame);
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

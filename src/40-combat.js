@@ -1,5 +1,5 @@
 /* ============ combat: fighters, movement, wall cling, 4 elements, projectiles, AI, rounds ============ */
-const M = { p: null, e: null, projs: [], spires: [], runs: [], strips: [], vorts: [], temp: [], st: 'menu', stT: 0, round: 1, wins: [0, 0], roundT: 90, hitMark: 0 };
+const M = { p: null, e: null, projs: [], spires: [], runs: [], strips: [], vorts: [], temp: [], st: 'menu', stT: 0, round: 1, wins: [0, 0], roundT: 90, hitMark: 0, net: null };
 const fwdOf = (yaw) => [Math.sin(yaw), Math.cos(yaw)];
 const foeOf = (f) => (f === M.p ? M.e : M.p);
 const GV = new THREE.ConeGeometry(1, 1, 18, 1, true), GTOR = new THREE.TorusGeometry(1, 0.08, 6, 22, Math.PI);
@@ -285,7 +285,7 @@ const CAST = {
 
 /* ---------- the fighter ---------- */
 class Fighter {
-  constructor(isP, el, look) { this.isP = isP; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
+  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: CFG.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: CFG.dashMax, dashRc: 0,
       cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
@@ -294,7 +294,9 @@ class Fighter {
   handPos(side) { return this.av.wp('h' + side); }
 
   hurt(src, dmg, kx, kz, o) {
-    o = o || {}; if (this.ko || this.iT > 0 || this.rag.on || M.st !== 'fight') return false;
+    o = o || {};
+    if (this.remote) { if (M.st !== 'fight' || this.ko) return false; this.av.flash = 0.18; if (src && src.isP) M.hitMark = 0.15; if (!(o.stun === 0 || o.keep)) { fxEl(src ? src.el : 'earth', this.x, this.y + 1.1, this.z, o.heavy ? 18 : 9, o.heavy ? 8 : 5, o.heavy ? 1.4 : 1); FX.ring(this.x, this.y + 1.1, this.z, 0.2, o.heavy ? 2.2 : 1.2, 0.25, '#ffffff'); Snd.play(o.heavy ? 'big' : 'hit'); G.shake = Math.max(G.shake, o.heavy ? 0.6 : 0.25); G.hitstop = Math.max(G.hitstop, o.heavy ? 0.07 : 0.035); } return true; }
+    if (this.ko || this.iT > 0 || this.rag.on || M.st !== 'fight') return false;
     if (this.frozenT > 0) { dmg *= 1.5; this.dropIce(true); this.frozenT = 0; this.stunT = 0; o = Object.assign({}, o, { heavy: true, up: Math.max(o.up || 0, 5) }); }
     else if (this.armorT > 0) { dmg *= 0.45; o = Object.assign({}, o, { stun: 0, keep: true, heavy: false, up: 0 }); FX.chunks(this.x, this.y + 1.1, this.z, 3, 4, '#8a8479'); }
     this.combatT = 3;
@@ -308,9 +310,12 @@ class Fighter {
     return true;
   }
   freeze(t) {
-    if (this.ko || this.rag.on || this.armorT > 0) return; this.frozenT = t; this.act = null; this.cling = null; this.mantle = null; this.glideT = 0; this.vx = this.vz = 0; this.dropIce(false);
+    if (this.remote || this.ko || this.rag.on || this.armorT > 0) return; this.frozenT = t; this.act = null; this.cling = null; this.mantle = null; this.glideT = 0; this.vx = this.vz = 0; this.showIce(); Snd.play('hit');
+  }
+  showIce() {
+    this.dropIce(false);
     const g = new THREE.Group(), im = ICEMAT(), body = solid(GB, im, 1.25, 2.05, 1.25, 0.04); body.position.y = 1.0; g.add(body); for (const s of [-1, 1]) { const c = solid(GCONE, im, 0.3, 0.8, 0.3, 0.03); c.position.set(s * 0.55, 2.0, 0.1); c.rotation.z = -s * 0.3; g.add(c); }
-    g.position.set(this.x, this.y, this.z); W.scene.add(g); this.iceG = g; fxEl('ice', this.x, this.y + 1, this.z, 14, 5, 1.1); Snd.play('hit');
+    g.position.set(this.x, this.y, this.z); W.scene.add(g); this.iceG = g; fxEl('ice', this.x, this.y + 1, this.z, 14, 5, 1.1);
   }
   dropIce(burst) { if (!this.iceG) return; W.scene.remove(this.iceG); this.iceG = null; if (burst) { fxEl('ice', this.x, this.y + 1.0, this.z, 22, 7, 1.3); FX.light(this.x, this.y + 1, this.z, '#bfe9ff', 3, 0.25); Snd.play('big'); } }
   makeArmor() {
@@ -322,6 +327,7 @@ class Fighter {
   startRag(dur) { this.rag = { on: true, t: 0, dur, spin: 0, w: 5.5 + Math.random() * 3, up: false, ut: 0 }; this.act = null; this.stunT = 0; }
 
   update(dt, I, foe) {
+    if (this.remote) { this.pupUpdate(dt, foe); return; }
     this.I = I; for (const k in this.cds) if (this.cds[k] > 0) this.cds[k] -= dt;
     if (this.iT > 0) this.iT -= dt; if (this.comboT > 0) this.comboT -= dt; if (this.clingCd > 0) this.clingCd -= dt;
     if (this.dashCh < CFG.dashMax) { this.dashRc += dt; if (this.dashRc >= CFG.dashRecharge) { this.dashRc = 0; this.dashCh++; } } else this.dashRc = 0;
@@ -334,6 +340,29 @@ class Fighter {
     if (!this.ko) this.handFx();
     this.sync(dt);
   }
+  /* ----- remote player: a puppet driven by snapshots + events; damage to ME is applied on my machine by their casts running here ----- */
+  applySnap(s) {
+    this.snap = s; if (this.tx == null) { this.tx = this.x = s.x; this.ty = this.y = s.y; this.tz = this.z = s.z; } else { this.tx = s.x; this.ty = s.y; this.tz = s.z; }
+    this.vx = s.vx; this.vy = s.vy; this.vz = s.vz; this.grounded = !!s.g; this.hp = s.hp; this.flow = s.fl; this.dashCh = s.dc; this.stunT = s.sn ? 0.1 : 0; this.glideT = s.gl ? 1 : 0;
+    if (s.ko) this.ko = true; const r = this.rag; r.on = !!s.rg || this.ko; r.spin = s.rs; r.up = !!s.ru; r.ut = s.rt; r.t = r.on ? 1 : 0; this.cling = s.cl ? { nx: s.cx, nz: s.cz } : null; this.mantle = s.mn ? {} : null;
+    if (s.fz && !this.iceG) { this.frozenT = 1; this.showIce(); } else if (!s.fz && this.iceG) { this.frozenT = 0; this.dropIce(true); } else this.frozenT = s.fz ? 1 : 0;
+    if (s.fd && !this.pfd) this.flip = { a: 0, dir: s.fd, rate: TAU / 0.62 }; if (!s.fd) this.flip = null; this.pfd = s.fd;
+    if (!s.ac && this.act && this.act.t > 0.3 && this.act.type !== 'dash') this.act = null;
+    this.face = s.f;
+  }
+  pupUpdate(dt, foe) {
+    const s = this.snap; this.I = this.I || { mx: 0, mz: 0, faceYaw: this.face, aimDir: V3(0, 0, 1), aimPt: V3(), fwdIntent: false };
+    if (s) {
+      this.tx += s.vx * dt; this.tz += s.vz * dt; if (!s.g) this.ty += s.vy * dt; const k = 1 - Math.exp(-20 * dt);
+      if (Math.hypot(this.tx - this.x, this.tz - this.z) > 7 || Math.abs(this.ty - this.y) > 5) { this.x = this.tx; this.y = this.ty; this.z = this.tz; } else { this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k; this.z += (this.tz - this.z) * k; }
+    }
+    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
+    if (this.act) this.control(dt, this.I, foe);
+    if (!this.ko) this.handFx(); this.sync(dt);
+  }
+  remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false }; }
+  remoteAtk(m) { this.face = m.fy; this.combatT = 3; this.act = { type: 'atk', i: m.i, t: 0, dur: [0.24, 0.24, 0.4, 0.36][m.i] || 0.3, fired: false }; Snd.play('swing'); }
+  remoteDash(m) { this.act = { type: 'dash', t: 0, dur: CFG.dashT, dx: m.dx, dz: m.dz }; FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -m.dx * 6, dz: -m.dz * 6, size: 0.9 }); Snd.play('dash'); }
   handFx() {
     const r = Math.random(); let h; const A = this.act;
     if (A && A.type === 'cast' && A.def.charge && !A.fired) { for (const S of ['L', 'R']) { h = this.handPos(S); FX.emit(h.x, h.y, h.z, 1, { kind: 'spark', spd: 4, size: 1 }); } if (Math.random() < 0.5) { h = this.handPos('R'); FX.bolt(h.x, h.y, h.z, h.x + rnd(-1.2, 1.2), h.y + rnd(-1, 1), h.z + rnd(-1.2, 1.2), 0.09, '#9fd0ff', 0.05); } FX.light(this.x, this.y + 1.2, this.z, '#8ac0ff', 2.5, 0.12); }
@@ -349,7 +378,7 @@ class Fighter {
       let dx = I.mx, dz = I.mz; const l = Math.hypot(dx, dz); if (l < 0.1) { [dx, dz] = fwdOf(this.face); } else { dx /= l; dz /= l; }
       if (a && a.type === 'cast' && a.def.spin) { /* leaving the cyclone */ }
       this.act = { type: 'dash', t: 0, dur: CFG.dashT, dx, dz }; this.dashCh--; this.iT = Math.max(this.iT, 0.17); this.cling = null; this.face = Math.atan2(dx, dz);
-      FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -dx * 6, dz: -dz * 6, size: 0.9 }); Snd.play('dash'); G.fovK = 0.8;
+      FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -dx * 6, dz: -dz * 6, size: 0.9 }); Snd.play('dash'); G.fovK = 0.8; if (this === M.p && Net.on) Net.send({ t: 'dash', dx, dz });
     }
     if (!this.act && !this.cling && !this.mantle && this.stunT <= 0 && canAct) {
       if (I.lmb) this.startAtk(I, foe);
@@ -376,11 +405,11 @@ class Fighter {
     }
   }
   startAtk(I, foe) {
-    if (!this.grounded) { this.face = I.faceYaw; this.act = { type: 'atk', i: 3, t: 0, dur: 0.36, fired: false }; const [ax, az] = fwdOf(this.face); this.vx = ax * 11; this.vz = az * 11; this.vy = Math.max(this.vy, 3); this.combatT = 3; Snd.play('swing'); return; }
+    if (!this.grounded) { this.face = I.faceYaw; this.act = { type: 'atk', i: 3, t: 0, dur: 0.36, fired: false }; const [ax, az] = fwdOf(this.face); this.vx = ax * 11; this.vz = az * 11; this.vy = Math.max(this.vy, 3); this.combatT = 3; Snd.play('swing'); if (this === M.p && Net.on) Net.send({ t: 'atk', i: 3, fy: this.face }); return; }
     this.combatT = 3;
     const i = this.comboT > 0 ? (this.comboI + 1) % 3 : 0; this.comboI = i; this.comboT = 0.8;
     this.face = I.faceYaw; if (foe && !foe.ko) { const dx = foe.x - this.x, dz = foe.z - this.z, dist = Math.hypot(dx, dz); if (dist < 4.6 && Math.abs(angDiff(this.face, Math.atan2(dx, dz))) < 1.0) this.face = Math.atan2(dx, dz); }
-    this.act = { type: 'atk', i, t: 0, dur: [0.24, 0.24, 0.4][i], fired: false }; const [fx, fz] = fwdOf(this.face), s = [9, 10, 13][i]; this.vx = fx * s; this.vz = fz * s; Snd.play('swing');
+    this.act = { type: 'atk', i, t: 0, dur: [0.24, 0.24, 0.4][i], fired: false }; const [fx, fz] = fwdOf(this.face), s = [9, 10, 13][i]; this.vx = fx * s; this.vz = fz * s; Snd.play('swing'); if (this === M.p && Net.on) Net.send({ t: 'atk', i, fy: this.face });
   }
   meleeHit(A, foe) {
     const i = A.i, [fx, fz] = fwdOf(this.face), h = this.handPos(i === 3 ? 'R' : i === 2 ? 'R' : (i === 0 ? 'L' : 'R'));
@@ -393,7 +422,9 @@ class Fighter {
   }
   cast(k, I) {
     const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false;
-    this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false }; return true;
+    this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false };
+    if (this === M.p && Net.on) Net.send({ t: 'cast', k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
+    return true;
   }
 
   /* ----- movement: fast, snappy, swift ----- */
@@ -458,7 +489,7 @@ class Fighter {
 
   sync(dt) {
     const a = this.act, I = this.I || {}, busy = a && (a.type === 'atk' || a.type === 'cast'), spinning = a && a.type === 'cast' && a.def.spin;
-    if (!this.ko && !this.rag.on && !this.cling && !this.mantle) {
+    if (!this.ko && !this.rag.on && !this.cling && !this.mantle && !this.remote) {
       let tgt = this.face; if (this.isP) { if (busy) tgt = I.faceYaw; else if (Math.hypot(this.vx, this.vz) > 1.5) tgt = Math.atan2(this.vx, this.vz); else tgt = I.faceYaw == null ? this.face : I.faceYaw; } else tgt = I.faceYaw == null ? this.face : I.faceYaw;
       if (a && a.type === 'jet') this.face = Math.atan2(a.dir.x, a.dir.z);
       else if (a && (a.type === 'dash' || a.type === 'ride')) { /* keep dash/ride heading */ }
@@ -531,12 +562,18 @@ function aiIntent(f, foe, dt) {
 /* ---------- rounds ---------- */
 function pickFoe(el) { const o = ELS.filter((e) => e !== el); return o[(Math.random() * o.length) | 0]; }
 function startMatch(el) {
+  M.net = null;
   clearField(); for (const f of [M.p, M.e]) if (f) W.scene.remove(f.av.root);
   M.p = new Fighter(true, el, LOOKS[el]); const eo = pickFoe(el); M.e = new Fighter(false, eo, Object.assign({}, LOOKS[eo], { skin: '#6b4228' }));
   M.wins = [0, 0]; M.round = 1; beginRound();
 }
+function startNetMatch(el, foeEl, host, opp) {
+  clearField(); for (const f of [M.p, M.e]) if (f) W.scene.remove(f.av.root);
+  M.net = { host, opp, sentKo: false, peerR: 0, sentR: 0, over: false }; M.p = new Fighter(true, el, LOOKS[el]); M.e = new Fighter(false, foeEl, Object.assign({}, LOOKS[foeEl], { skin: '#6b4228' }), true); M.e.name = opp.name || 'OPPONENT';
+  M.wins = [0, 0]; M.round = 1; beginRound();
+}
 function beginRound() {
-  clearField(); M.p.reset(-14, 0, Math.PI / 2); M.e.reset(14, 0, -Math.PI / 2); CAM.yaw = Math.PI / 2; CAM.pitch = 0.18; CAM.snap = true; M.roundT = CFG.roundTime; M.st = 'intro'; M.stT = 0; UI.banner('ROUND ' + M.round, 1.6);
+  clearField(); const hs = M.net && !M.net.host ? -1 : 1; M.p.reset(-14 * hs, 0, Math.PI / 2 * hs); M.e.reset(14 * hs, 0, -Math.PI / 2 * hs); if (M.net) { M.net.sentKo = false; M.e.snap = null; M.e.tx = null; M.e.pfd = 0; } CAM.yaw = Math.PI / 2 * hs; CAM.pitch = 0.18; CAM.snap = true; M.roundT = CFG.roundTime; M.st = 'intro'; M.stT = 0; UI.banner('ROUND ' + M.round, 1.6);
 }
 function roundOver(winner) {
   M.st = 'ko'; M.stT = 0; M.winner = winner; if (winner >= 0) M.wins[winner]++;
@@ -548,14 +585,17 @@ function updateMatch(dt) {
   const idle = { mx: 0, mz: 0, faceYaw: p.face, aimDir: V3(0, 0, 1), aimPt: V3(), fwdIntent: false };
   if (M.st === 'intro' && M.stT > 2.2) { M.st = 'fight'; M.stT = 0; UI.banner('FIGHT!', 0.9); Snd.play('ui'); }
   const PI_ = (M.st === 'fight') ? playerIntent() : Object.assign({}, idle, { faceYaw: CAM.yaw }); if (M.st !== 'fight') IN.clear();
-  const EI = (M.st === 'fight') ? aiIntent(e, p, dt) : Object.assign({}, idle, { faceYaw: e.face });
+  const net = M.net, EI = net ? null : ((M.st === 'fight') ? aiIntent(e, p, dt) : Object.assign({}, idle, { faceYaw: e.face }));
   p.update(dt, PI_, e); e.update(dt, EI, p);
+  if (net) { Net.tick(dt); if (p.ko && !net.sentKo) { net.sentKo = true; Net.send({ t: 'ko' }); } }
   updateProjs(dt); updateSpires(dt); updateRuns(dt); updateStrips(dt); updateVorts(dt);
   if (M.st === 'fight') {
     M.roundT -= dt;
     if (p.ko || e.ko) roundOver(p.ko && e.ko ? -1 : (e.ko ? 0 : 1));
-    else if (M.roundT <= 0) roundOver(p.hp === e.hp ? -1 : (p.hp > e.hp ? 0 : 1));
+    else if (M.roundT <= 0) { if (!net) roundOver(p.hp === e.hp ? -1 : (p.hp > e.hp ? 0 : 1)); else if (net.host) { const w = p.hp === e.hp ? -1 : (p.hp > e.hp ? 0 : 1); Net.send({ t: 'tu', w }); roundOver(w); } }
   } else if (M.st === 'ko' && M.stT > 2.8) {
-    if (M.wins[0] >= 2 || M.wins[1] >= 2) { M.st = 'over'; UI.matchOver(M.wins[0] >= 2); } else { M.round++; beginRound(); }
+    if (M.wins[0] >= 2 || M.wins[1] >= 2) { M.st = 'over'; UI.matchOver(M.wins[0] >= 2); }
+    else if (!net) { M.round++; beginRound(); }
+    else { if (net.sentR < M.round) { net.sentR = M.round; Net.send({ t: 'next', r: M.round }); } if (net.peerR >= M.round || M.stT > 9) { M.round++; beginRound(); } }
   }
 }
