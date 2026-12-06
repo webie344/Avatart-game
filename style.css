@@ -95,3 +95,17 @@ h1{margin:0;font-size:clamp(28px,6vw,46px);letter-spacing:.06em;line-height:1;te
 .mini{padding:8px 10px;border-radius:8px;background:#ffffff22;font-weight:800;font-size:11px;letter-spacing:.05em}.mini.ok{background:#4adf7a;color:#000}
 .me{display:flex;gap:14px;align-items:center;margin-bottom:12px}.me h3{margin:0 0 4px;font-size:22px}.me p{margin:0;opacity:.85}
 h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
+
+/* ---- responsive / scrollable menus ---- */
+#menu,#pause,#over,#online{overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#menu{align-items:safe center}
+#menu .panel{max-height:none;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+#online,#pause,#over{align-items:safe center}
+.box.wide{max-height:calc(100dvh - 24px)}
+@media (max-width:700px),(max-height:560px){
+  h1{font-size:clamp(22px,5vw,32px)}.sub{margin:4px 0 8px;font-size:10px}
+  .panel{padding:12px 14px}.el{padding:7px 8px}.el b{font-size:14px}.el i{font-size:10px}
+  #abilList{margin:8px 0;gap:3px 10px}.ab2{font-size:11px}#diffs{margin-bottom:8px}.dbtn{padding:6px}
+  #play,.box button{padding:11px;font-size:15px}#btnOnline{padding:10px;font-size:13px}.keys{font-size:10px;margin-top:8px}
+}
+@media (max-height:560px) and (min-width:701px){#menu{background:linear-gradient(90deg,#14101aee 0%,#14101a88 70%,transparent 100%)}.panel{max-width:520px}#abilList{grid-template-columns:1fr 1fr 1fr}}
