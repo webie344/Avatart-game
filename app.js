@@ -16,7 +16,7 @@ const V3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const norm3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; return v; };
 
 const CFG = {
-  VERSION: '0.9.3',
+  VERSION: '0.9.2',
   HX: 34, HZ: 22,            // arena half size (68 x 44 m hall)
   gravity: 34, fallMax: 38, glideG: 0.22,
   run: 11.2, accel: 80, airAccel: 36, jumpV: 12.4, airJumps: 1,
@@ -676,10 +676,14 @@ class RemyAvatar {
     this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
     // fists: curl every finger toward the palm (palms face down in the T-pose)
     this.curl = D.bones.map(() => new THREE.Quaternion());
-    const FING = { Index: [1.55, 1.75, 1.3], Middle: [1.6, 1.8, 1.3], Ring: [1.65, 1.8, 1.3], Pinky: [1.7, 1.8, 1.3], Thumb: [0.8, 0.8, 0.6] };
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [1.0, 1.0, 0.8] };
     for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
       const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
-      const i = this.ix[n], d = dir(n, nx), ax = new THREE.Vector3().crossVectors(d, _rDown).normalize().applyQuaternion(this.QB[i].clone().invert());
+      const i = this.ix[n], d = dir(n, nx);
+      // fingers curl straight down into the palm; the thumb folds ACROSS the palm toward the pinky side (down + pinky direction)
+      let tgt = _rDown;
+      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(_rDown, 0.55).addScaledVector(pk, 0.85).normalize(); }
+      const ax = new THREE.Vector3().crossVectors(d, tgt).normalize().applyQuaternion(this.QB[i].clone().invert());
       this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
     }
     // meshes
@@ -745,7 +749,7 @@ class RemyAvatar {
     if (this.bw > 0 && this.cn) {
       const c = REMY.clips[this.cn], prog = REMY_LOOP[this.cn] ? ((P.ph / TAU) % 1 + 1) % 1 : this.cn === 'runjump' ? 0.5 : st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
       for (const bn in c.rot) {
-        const i = ix[bn], arr = c.rot[bn]; if (i == null || /Hand(Index|Middle|Ring|Pinky|Thumb)/.test(bn)) continue; // fingers stay in the fist t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
+        const i = ix[bn], arr = c.rot[bn]; if (i == null) continue; t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
         const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
       }
       const hp = REMY_NOY[this.cn] ? null : c.pos.Hips; if (hp) hyC = lerp(hy, lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a), this.bw);
