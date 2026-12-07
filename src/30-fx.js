@@ -1,7 +1,7 @@
 /* ============ fx: soft volumetric puffs (billboards), rock debris, rings ============
    No more cube sparkles: every particle is a lumpy cloud sprite that grows, shifts colour along a ramp and fades. */
 const FXK = {
-  fire:  { ramp: ['#fff2a0', '#ffcf3a', '#ff8a2a', '#d8472a'], s0: 1.0, s1: 2.3, op: 0.96, g: -1.4, life: 0.8, drag: 0.9, vary: 0.7 },
+  fire:  { ramp: ['#fff6c8', '#ffc24a', '#ff7a2a', '#a8203a'], s0: 0.8, s1: 2.6, op: 0.9, g: -1.6, life: 0.75, drag: 0.9, add: true, vary: 0.6 },
   spark: { ramp: ['#ffffff', '#bfe4ff', '#5a9cff'], s0: 0.22, s1: 0.05, op: 1, g: 4, life: 0.28, drag: 0.9, add: true },
   ice:   { ramp: ['#ffffff', '#d4f3ff', '#86cdf0'], s0: 0.35, s1: 0.9, op: 0.8, g: 1.5, life: 0.7, drag: 0.93, vary: 0.4 },
   ember: { ramp: ['#fffbe0', '#ffcf4a', '#ff7a1f'], s0: 0.14, s1: 0.04, op: 1, g: -1, life: 0.5, drag: 0.97 },
