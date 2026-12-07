@@ -10,20 +10,12 @@ const GCONE = new THREE.ConeGeometry(1, 1, 6, 1);
 const ICEMAT = () => new THREE.MeshToonMaterial({ color: '#bfe9ff', gradientMap: gradTex(), emissive: new THREE.Color('#2a6a9a'), transparent: true, opacity: 0.88 });
 function addTemp(g) { W.scene.add(g); M.temp.push(g); return g; }
 function dropTemp(g) { W.scene.remove(g); const i = M.temp.indexOf(g); if (i >= 0) M.temp.splice(i, 1); }
-function makeVortex(r, h, levels, op) { // funnel of curling air streaks: helical ribbons that widen upward, spun by spinVortex
-  const g = new THREE.Group(), n = levels * 3 + 4, o = op || 0.3;
-  for (let i = 0; i < n; i++) {
-    const ph = (i / n) * Math.PI * 2, turns = 1.6 + (i % 3) * 0.45, wob = 0.78 + 0.3 * ((i * 7) % 5) / 4, pts = [];
-    for (let k = 0; k <= 28; k++) { const t = k / 28, rr = r * (0.18 + 0.82 * Math.pow(t, 0.85)) * wob, an = ph + t * turns * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(an) * rr, t * h, Math.sin(an) * rr)); }
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035 * r * (1 + (i % 3) * 0.5), 4, false),
-      new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? '#cfe8ff' : '#ffffff', transparent: true, opacity: Math.min(0.9, o * 2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    g.add(m);
-  }
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.2, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#dfeeff', transparent: true, opacity: o * 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  core.position.y = h / 2; g.add(core);
+function makeVortex(r, h, levels, op) {
+  const g = new THREE.Group();
+  for (let i = 0; i < levels; i++) { const m = new THREE.Mesh(GV, AMAT(op || 0.28)), k = (i + 1) / levels, rr = r * (0.3 + 0.7 * k); m.rotation.x = Math.PI; m.scale.set(rr, h / levels * 1.15, rr); m.position.y = h * (i + 0.5) / levels; m.rotation.y = i * 0.7; g.add(m); }
   return g;
 }
-function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + (i % 5) * 1.6); }
+function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + i * 2.2); }
 
 /* ---------- world collision ---------- */
 function collide(f) {
