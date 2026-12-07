@@ -217,8 +217,8 @@ class Avatar {
       const A = st.spd > 0.05 ? clamp(Math.pow(st.spd, 0.75) * 1.0 + 0.1, 0, 1.2) : 0, p = this.ph, s = Math.sin(p), c = Math.cos(p), ln = 0.5 * A;
       T[K_HY] = -0.1 - 0.16 * A * Math.abs(c) * TUNE.bob;
       set('hips', 0.1 * A, 0.42 * s * A, 0.16 * s * A); set('spine', ln * 0.65, -0.28 * s * A, -0.08 * s * A); set('chest', ln * 0.45, -0.5 * s * A, 0.06 * s * A); set('neck', -ln * 0.7, 0.3 * s * A, 0); set('head', 0, 0.08 * s * A, 0);
-      set('thL', -s * 1.8 * A - 0.14 * A, 0, -0.1); set('thR', s * 1.8 * A - 0.14 * A, 0, 0.1);
-      set('shL', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1))), 0, 0); set('shR', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1 + Math.PI))), 0, 0);
+      set('thL', -s * 0.95 * A - 0.1 * A, 0, -0.1); set('thR', s * 0.95 * A - 0.1 * A, 0, 0.1);
+      set('shL', Math.max(0, 0.1 + A * (0.35 + 0.95 * Math.sin(p + 1.1))), 0, 0); set('shR', Math.max(0, 0.1 + A * (0.35 + 0.95 * Math.sin(p + 1.1 + Math.PI))), 0, 0);
       set('ftL', -(T[IX.thL] + T[IX.shL]) * 0.6, 0, 0); set('ftR', -(T[IX.thR] + T[IX.shR]) * 0.6, 0, 0);
       set('uaL', s * 1.6 * A - 0.15, 0, -0.3); set('uaR', -s * 1.6 * A - 0.15, 0, 0.3); set('faL', -1.2 - 0.6 * s * A, 0, 0); set('faR', -1.2 + 0.6 * s * A, 0, 0);
     } else if (an === 'crouch') { // landing / low ready: very wide, hips almost on heels, fingertips toward the floor
@@ -359,7 +359,10 @@ class Avatar {
     const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
-    for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * dt; S[i] += V[i] * dt; }
+    /* the springs are stiff, so integrate in small fixed steps (one big step at 30 fps blew up to NaN and made the body vanish) */
+    const sdt = Math.min(dt, 0.05), ns = Math.max(1, Math.ceil(sdt / 0.005)), h = sdt / ns;
+    for (let k = 0; k < ns; k++) for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * h; S[i] += V[i] * h; }
+    for (let i = 0; i < NP; i++) if (!isFinite(S[i]) || !isFinite(V[i])) { S[i] = T[i] || 0; V[i] = 0; }
     for (const n of JN) { const i = IX[n]; this.J[n].rotation.set(S[i], S[i + 1], S[i + 2]); }
     this.J.hips.position.y = 0.94 + S[K_HY];
     if (this.flash > 0) this.flash -= dt;

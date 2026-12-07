@@ -3,13 +3,11 @@
    Each frame its joint directions are copied onto Remy's bones (direction retargeting for the limbs, delta rotations for the spine),
    then any real Mixamo clip that exists for the current move (REMY_MAP) is blended over the top.
    Assets live in assets/remy (made from the user's Mixamo FBX files by fbxtool). If they fail to load the game falls back to the old body. */
-const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
+const REMY = { thumbY: [-0.9, -0.3, -0.2], thumbC: [-0.5, -0.5, -0.4], data: null, bin: null, clips: {}, tex: {}, ok: false };
 const REMY_BASE = 'assets/remy/';
-const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward'];
+const REMY_CLIPS = ['roll', 'swing', 'jumpdown'];
 /* which game move plays which real clip (extend this table as more Mixamo clips are added) */
-const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'] };
-const REMY_LOOP = { run: 1 }, REMY_NOY = { runjump: 1 }; // run follows the stride phase; the jump clip must not drive hip height (physics does)
-function remyClipFor(st) { let c = REMY_MAP[st.anim]; if (Array.isArray(c)) c = c[st.i | 0] || c[0]; return c; }
+const REMY_MAP = { dash: 'roll', sweep: 'swing', crouch: 'jumpdown' };
 function loadRemy() {
   const jf = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
   return Promise.all([jf(REMY_BASE + 'remy.json'), fetch(REMY_BASE + 'remy.bin').then((r) => { if (!r.ok) throw new Error('remy.bin'); return r.arrayBuffer(); })]).then(([d, b]) => {
@@ -43,15 +41,15 @@ class RemyAvatar {
     this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
     // fists: curl every finger toward the palm (palms face down in the T-pose)
     this.curl = D.bones.map(() => new THREE.Quaternion());
-    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [1.0, 1.0, 0.8] };
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [0.55, 0.5, 0.4] };
     for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
       const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
-      const i = this.ix[n], d = dir(n, nx);
-      // fingers curl straight down into the palm; the thumb folds ACROSS the palm toward the pinky side (down + pinky direction)
-      let tgt = _rDown;
-      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(_rDown, 0.55).addScaledVector(pk, 0.85).normalize(); }
-      const ax = new THREE.Vector3().crossVectors(d, tgt).normalize().applyQuaternion(this.QB[i].clone().invert());
+      const i = this.ix[n], d = dir(n, nx), inv = this.QB[i].clone().invert(), ax = new THREE.Vector3().crossVectors(d, _rDown).normalize().applyQuaternion(inv);
       this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
+      if (f === 'Thumb') { // fold the thumb across the palm: swing it sideways about the vertical axis, plus a little curl
+        const sgn = this.PB[this.ix[r + 'Arm']].x > 0 ? 1 : -1, ya = new THREE.Vector3(0, 1, 0).applyQuaternion(inv);
+        this.curl[i].setFromAxisAngle(ya, sgn * REMY.thumbY[k - 1]).multiply(_rq[9].setFromAxisAngle(ax, REMY.thumbC[k - 1]));
+      }
     }
     // meshes
     const tintOf = (name) => {
@@ -78,6 +76,7 @@ class RemyAvatar {
         const o = new THREE.SkinnedMesh(og, outM); o.frustumCulled = false; this.root.add(o); o.bind(this.skel, new THREE.Matrix4()); o.userData.of = sm; this.meshes.push(o);
       }
     }
+    for (const r of ['Left', 'Right']) { const tb = this.bones[this.ix[r + 'HandThumb1']]; if (tb) tb.scale.set(0.8, 0.8, 0.8); }
     this.cn = null; this.ct = 0; this.bw = 0; this.pin = 0; this.lowAvg = 0;
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; this.root.add(blob); this.blob = blob;
   }
@@ -110,25 +109,25 @@ class RemyAvatar {
     }
     J.hips.getWorldPosition(v3); const hx = v3.x, hy = v3.y + this.hipOff, hz = v3.z;
     // real clip override
-    const cname = remyClipFor(st), clip = cname && REMY.clips[cname];
-    if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 14); } else this.bw = Math.max(0, this.bw - dt * 8);
+    const cname = REMY_MAP[st.anim], clip = cname && REMY.clips[cname];
+    if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 10); } else this.bw = Math.max(0, this.bw - dt * 8);
     let hyC = hy;
     if (this.bw > 0 && this.cn) {
-      const c = REMY.clips[this.cn], prog = REMY_LOOP[this.cn] ? ((P.ph / TAU) % 1 + 1) % 1 : this.cn === 'runjump' ? 0.5 : st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
+      const c = REMY.clips[this.cn], prog = st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
       for (const bn in c.rot) {
         const i = ix[bn], arr = c.rot[bn]; if (i == null) continue; t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
         const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
       }
-      const hp = REMY_NOY[this.cn] ? null : c.pos.Hips; if (hp) hyC = lerp(hy, lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a), this.bw);
+      const hp = c.pos.Hips; if (hp) hyC = lerp(hy, lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a), this.bw);
     }
-    for (let i = 0; i < nb; i++) { const q = this.RL[i]; if (!(q.x === q.x && q.y === q.y && q.z === q.z && q.w === q.w)) q.copy(this.LQ[i]); this.bones[i].quaternion.copy(q); }
-    const hb = this.bones[ix.Hips]; if (!isFinite(hx + hyC + hz)) { this.proc.snap = true; return; } hb.position.set(hx, hyC, hz);
+    for (let i = 0; i < nb; i++) { const q = this.RL[i]; if (!(isFinite(q.x + q.y + q.z + q.w))) q.copy(this.LQ[i]); this.bones[i].quaternion.copy(q); }
+    const hb = this.bones[ix.Hips]; hb.position.set(isFinite(hx) ? hx : 0, isFinite(hyC) ? hyC : 1, isFinite(hz) ? hz : 0); if (!isFinite(this.pin)) this.pin = 0;
     // plant the feet: lowest sole on the floor while grounded
     const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX;
     this.root.updateMatrixWorld(true);
     if (pinOk) {
       const rp = this.root.position.y, fl = this.bones[ix.LeftFoot].getWorldPosition(v1).y, fr = this.bones[ix.RightFoot].getWorldPosition(v2).y, tl = this.bones[ix.LeftToeBase].getWorldPosition(v3).y, tr = this.bones[ix.RightToeBase].getWorldPosition(dU).y;
-      const low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp; this.pin = isFinite(low) ? clamp(-low, -0.5, 0.5) : 0;
+      const low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp; this.pin = clamp(-low, -0.5, 0.5);
     } else this.pin = damp(this.pin, 0, 10, dt);
     hb.position.y = hyC + this.pin; this.root.updateMatrixWorld(true);
     if (this.flash > 0) this.flash -= dt; const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
