@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.5 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.7 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -39,3 +39,30 @@ v0.5
 - SCYTHE (R, unlocks at level 3): launch, arch back, flying leg strike that throws a crescent of the element.
 - Stances (pick in menu): BOXER, HORSE (lvl 2), LOW BEND (lvl 4), MONK (lvl 6). Victory flex pose after winning a round.
 - Progression: XP from rounds/matches (more vs harder CPU / online). Each level +6 HP, +3% flow regen, +2% damage; lvl 5 third dash. XP is saved locally and to the online profile.
+
+v0.6 SMOOTH AVATAR
+- The body is now ONE skinned mesh (swept rings with blended bone weights), not stacked primitives: smooth shoulders/elbows/hips/knees, pecs/abs/lats/biceps/calves sculpted into the shape, one ink outline around the whole silhouette.
+- Loose clothing: baggy trousers (lower legs swing on cloth bones), shirt hem, gathered cuffs; they lag the body in world space (spring-damped) so they sway with every run, stop, jump and kick.
+- Follow-through: each joint has its own spring (hips stiff, spine/chest/neck/head and arms progressively springier and less damped).
+- MENU > TUNE FEEL: sliders for joint stiffness/damping, lean, stride, bounce, cloth stiffness/damping/gravity. The preview jogs and stops so you can judge. Values save on the device; press COPY and send me the numbers to make them the defaults.
+- Not seen in a real browser yet: if the character is invisible or distorted, tell me what you see (and your browser).
+
+v0.7.1
+- Legs ~17% longer (stretched below the hip; foot-pin lifts the body). Run cycle: bigger stride, knee drive, hip twist, and stride amplitude now scales from the first step.
+- Sound rewritten: shaped-noise synth with room reverb. Earth = sub impact + rumble + falling gravel, Fire = whoomp + roar + crackle, Water = splash + swell + bubbles, Wind = two resonant gusts. Tested for clipping offline, NOT listened to: tell me which ones still sound wrong.
+
+v0.7.2
+- Slimmer, longer-limbed avatar (narrower torso/shoulders/arms/legs, larger head, legs +26%) to match the reference proportions.
+- Camera pulled back and up (dist 5.0) so the whole body and stance are visible.
+- Sound: master level ~2x and added low-end body (sub thumps, brown-noise layers on dash/swing/wind); your recording was ~19 dB quieter than the reference and had almost no energy below 500 Hz.
+
+v0.8.0
+- Avatar body rebuilt: V-shaped chest with trapezius slope, round shoulders, tapered arms, shapely legs, fitted trousers, thicker neck. Checked with a software skinning render of idle/run/surf/charge/lunge/sweep poses.
+- Run lean/stride capped so it no longer folds forward; fire particles are now opaque chunky yellow-orange puffs like the reference.
+- Poses/skills exist for every reference move; effect visuals NOT verified in a real renderer.
+
+v0.9.0  REAL CHARACTER
+- The body is now Mixamo "Remy" (assets/remy: mesh, skin weights, textures, clips) converted from the FBX files you sent. The procedural body still runs invisibly and its pose is retargeted onto Remy, so every existing move works. Fists are curled automatically.
+- Real clips override matching moves (table REMY_MAP in src/25-remy.js): dash = Falling_To_Roll, sweep (RMB) = Baseball_Hit, crouch/landing = Jumping_Down. Add more Mixamo FBX files and they can be wired the same way (tools/fbxtool converts them).
+- If assets/remy fails to load (offline first run, file://) the game falls back to the old body. Serve over http(s).
+- NOT tested in a real browser: logic and poses were checked with a software skinning render only.

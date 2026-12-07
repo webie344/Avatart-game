@@ -113,3 +113,8 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
 #prog{display:flex;align-items:center;gap:8px;margin:12px 0 6px;font-size:12px}#prog b{background:#ffd24a;color:#000;padding:2px 7px;border-radius:4px;font-size:11px}
 .xpb{flex:1;height:8px;background:#0008;border:1px solid #000;border-radius:4px;overflow:hidden}.xpb i{display:block;height:100%;background:linear-gradient(#6fe08a,#2f9d55)}#prog em{font-style:normal;opacity:.7;font-size:11px}
 #stances{display:flex;flex-wrap:wrap;gap:6px}.stb{padding:6px 9px;border-radius:7px;background:#ffffff14;font-size:10px;font-weight:800;letter-spacing:.05em;border:2px solid transparent}.stb.on{border-color:#ffd24a;background:#ffd24a22}.stb.lock{opacity:.45}
+
+#btnTune{display:block;width:100%;padding:9px;border-radius:10px;background:#ffffff10;border:2px dashed #ffffff30;font-weight:700;font-size:12px;letter-spacing:.08em;margin-top:8px}
+#tune{position:fixed;top:0;right:0;bottom:0;width:min(300px,100vw);display:none;z-index:25;background:#14101aee;overflow-y:auto;touch-action:pan-y}#tune.show{display:block}
+.tbox{padding:14px}.tbox>b{letter-spacing:.14em}#tuneList label{display:block;font-size:11px;margin:10px 0 0;opacity:.9}#tuneList label b{float:right;color:#ffd24a}#tuneList input{width:100%;margin-top:4px}
+.trow{display:flex;gap:6px;margin:12px 0}.trow button{flex:1;padding:9px;border-radius:8px;background:#ffffff22;font-weight:800;font-size:11px}#tuneOut{width:100%;background:#0006;color:#fff;border:1px solid #fff3;border-radius:6px;font-size:11px}

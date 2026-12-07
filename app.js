@@ -16,7 +16,7 @@ const V3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const norm3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; return v; };
 
 const CFG = {
-  VERSION: '0.5.0',
+  VERSION: '0.9.0',
   HX: 34, HZ: 22,            // arena half size (68 x 44 m hall)
   gravity: 34, fallMax: 38, glideG: 0.22,
   run: 11.2, accel: 80, airAccel: 36, jumpV: 12.4, airJumps: 1,
@@ -46,39 +46,66 @@ const Prog = {
 Prog.load();
 const G = { mode: 'menu', t: 0, paused: false, hitstop: 0, shake: 0, fovK: 0, diff: 1, element: 'earth' };
 
-/* ---------- tiny synth audio ---------- */
+/* ---------- layered noise synth: every element is built from shaped noise, grains, sub thumps and a small room reverb ---------- */
 const Snd = {
-  ctx: null,
+  ctx: null, out: null, rev: null, nb: null, last: {},
   init() {
     if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } }
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && !this.out) this.build();
   },
-  tone(f0, f1, d, type, v) {
-    const c = this.ctx; if (!c) return; const t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d);
-    g.gain.setValueAtTime(v || 0.1, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
+  build() {
+    const c = this.ctx, sr = c.sampleRate, comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.003; comp.release.value = 0.2;
+    const mg = c.createGain(); mg.gain.value = 1.9; mg.connect(comp); comp.connect(c.destination); this.out = mg;
+    // generated room impulse (decaying stereo noise) for a bit of arena air
+    const L = Math.floor(sr * 1.3), ir = c.createBuffer(2, L, sr); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < L; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / L, 2.6) * (i < sr * 0.012 ? i / (sr * 0.012) : 1); }
+    const cv = c.createConvolver(); cv.buffer = ir; const rg = c.createGain(); rg.gain.value = 0.32; cv.connect(rg); rg.connect(mg); this.rev = cv;
+    // looping noise sources: white and brown (low rumble)
+    const N = sr * 2, mk = (f) => { const b = c.createBuffer(1, N, sr), d = b.getChannelData(0); f(d); return b; };
+    let lp = 0; this.nb = { white: mk((d) => { for (let i = 0; i < N; i++) d[i] = Math.random() * 2 - 1; }), brown: mk((d) => { for (let i = 0; i < N; i++) { lp = (lp + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = lp * 3.2; } }) };
   },
-  noise(d, v, freq) {
-    const c = this.ctx; if (!c) return; const n = Math.floor(c.sampleRate * d), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0);
-    for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = freq || 800; g.gain.value = v || 0.15;
-    s.connect(f); f.connect(g); g.connect(c.destination); s.start();
+  /* shaped noise burst: filter sweeps f0 -> f1, attack a, total d, volume v, reverb send r, optional pan */
+  nz(o) {
+    const c = this.ctx; if (!c || !this.out) return; const t = c.currentTime + (o.at || 0), d = o.d, a = o.a == null ? 0.01 : o.a;
+    const s = c.createBufferSource(); s.buffer = this.nb[o.src || 'white']; s.loop = true; s.playbackRate.value = o.rate || 1;
+    const f = c.createBiquadFilter(); f.type = o.type || 'bandpass'; f.Q.value = o.q == null ? 0.8 : o.q; f.frequency.setValueAtTime(o.f0, t); if (o.f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, o.f1), t + d);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.v), t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f); f.connect(g); let last = g; if (o.pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = o.pan; g.connect(p); last = p; }
+    last.connect(this.out); if (o.r) { const rs = c.createGain(); rs.gain.value = o.r; last.connect(rs); rs.connect(this.rev); }
+    s.start(t, Math.random() * 1.5); s.stop(t + d + 0.05);
   },
+  /* sine thump with a pitch drop (impacts, sub body) */
+  th(f0, f1, d, v, at, r) {
+    const c = this.ctx; if (!c || !this.out) return; const t = c.currentTime + (at || 0), o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + d);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(this.out); if (r) { const rs = c.createGain(); rs.gain.value = r; g.connect(rs); rs.connect(this.rev); } o.start(t); o.stop(t + d + 0.02);
+  },
+  /* n short grains scattered over span seconds (crackle, gravel, debris) */
+  grains(n, span, o) { for (let i = 0; i < n; i++) { const f = o.f0 * (0.6 + Math.random() * 1.2); this.nz({ at: Math.pow(Math.random(), o.skew || 1) * span, d: o.d * (0.6 + Math.random() * 0.8), a: 0.002, f0: f, f1: f * 0.55, q: o.q || 2, v: o.v * (0.3 + Math.random() * 0.7), type: o.type || 'bandpass', pan: (Math.random() - 0.5) * 0.8, r: o.r || 0 }); } },
+  /* water droplets / bubbles: quick rising sine chirps */
+  drops(n, span, v) { const c = this.ctx; if (!c || !this.out) return; for (let i = 0; i < n; i++) { const t = c.currentTime + Math.random() * span, f = 380 + Math.random() * 900, d = 0.05 + Math.random() * 0.07, o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f * 2.1, t + d); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v * (0.4 + Math.random() * 0.6), t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(this.out); const rs = c.createGain(); rs.gain.value = 0.5; g.connect(rs); rs.connect(this.rev); o.start(t); o.stop(t + d + 0.02); } },
   play(k) {
-    if (!this.ctx) return;
-    if (k === 'swing') this.noise(0.12, 0.1, 1800);
-    else if (k === 'hit') { this.tone(160, 50, 0.14, 'square', 0.14); this.noise(0.1, 0.18, 600); }
-    else if (k === 'big') { this.tone(110, 30, 0.3, 'sawtooth', 0.2); this.noise(0.25, 0.25, 300); }
-    else if (k === 'whoosh') this.noise(0.3, 0.12, 900);
-    else if (k === 'fire') { this.noise(0.4, 0.14, 1400); this.tone(300, 120, 0.3, 'sawtooth', 0.05); }
-    else if (k === 'rock') { this.noise(0.35, 0.22, 220); this.tone(90, 40, 0.3, 'square', 0.12); }
-    else if (k === 'dash') this.noise(0.18, 0.12, 2400);
-    else if (k === 'water') { this.noise(0.35, 0.12, 1200); this.tone(420, 240, 0.25, 'sine', 0.06); }
-    else if (k === 'wind') { this.noise(0.45, 0.1, 2800); this.tone(600, 900, 0.3, 'triangle', 0.03); }
-    else if (k === 'jump') this.tone(260, 520, 0.12, 'triangle', 0.06);
-    else if (k === 'ui') this.tone(520, 780, 0.08, 'triangle', 0.08);
-    else if (k === 'ko') { this.tone(200, 40, 0.8, 'sawtooth', 0.2); this.noise(0.6, 0.2, 400); }
-    else if (k === 'win') { this.tone(520, 520, 0.15, 'triangle', 0.1); setTimeout(() => this.tone(780, 780, 0.3, 'triangle', 0.1), 150); }
+    if (!this.ctx || !this.out) return; const now = this.ctx.currentTime; if (this.last[k] && now - this.last[k] < 0.045) return; this.last[k] = now;
+    if (k === 'swing') { this.nz({ d: 0.2, a: 0.05, f0: 500, f1: 2600, q: 1.1, v: 0.7, pan: (Math.random() - 0.5) * 0.4 }); this.nz({ d: 0.24, a: 0.05, f0: 500, f1: 180, type: 'lowpass', v: 0.4, src: 'brown' }); }
+    else if (k === 'hit') { this.th(150, 48, 0.18, 0.8, 0, 0.1); this.nz({ d: 0.1, a: 0.002, f0: 2600, f1: 600, q: 0.6, type: 'lowpass', v: 0.5 }); this.nz({ d: 0.16, a: 0.003, f0: 420, f1: 200, q: 1.2, v: 0.35, r: 0.15 }); this.nz({ d: 0.03, a: 0.001, f0: 4200, type: 'highpass', v: 0.25 }); }
+    else if (k === 'big') { this.th(95, 26, 0.55, 0.85, 0, 0.3); this.nz({ d: 0.6, a: 0.004, f0: 1400, f1: 140, type: 'lowpass', q: 0.7, v: 0.6, r: 0.35, src: 'brown' }); this.nz({ d: 0.05, a: 0.001, f0: 3000, type: 'highpass', v: 0.4 }); this.grains(8, 0.3, { f0: 700, d: 0.05, v: 0.3, r: 0.2 }); }
+    else if (k === 'whoosh') { this.nz({ d: 0.45, a: 0.12, f0: 300, f1: 1800, q: 1.4, v: 0.2, r: 0.2 }); }
+    else if (k === 'fire') { // ignition whoomp, roaring body, crackle
+      this.nz({ d: 0.12, a: 0.01, f0: 900, f1: 200, type: 'lowpass', v: 0.5, src: 'brown' }); this.th(110, 55, 0.25, 0.3, 0, 0.2);
+      this.nz({ d: 0.9, a: 0.08, f0: 450, f1: 1300, q: 0.9, v: 0.33, r: 0.3, src: 'brown', rate: 1.6 }); this.nz({ d: 0.8, a: 0.06, f0: 1800, f1: 700, q: 0.6, v: 0.16, r: 0.2 });
+      this.grains(16, 0.8, { f0: 3200, d: 0.018, v: 0.4, type: 'highpass', q: 0.7 }); }
+    else if (k === 'rock') { // deep impact, rumble, falling gravel
+      this.th(75, 30, 0.5, 0.9, 0, 0.3); this.nz({ d: 0.9, a: 0.03, f0: 220, f1: 90, type: 'lowpass', q: 0.9, v: 0.75, src: 'brown', r: 0.3 });
+      this.nz({ d: 0.07, a: 0.002, f0: 1800, f1: 400, type: 'lowpass', v: 0.6 }); this.grains(22, 0.55, { f0: 900, d: 0.045, v: 0.5, q: 3, skew: 0.8, r: 0.25 }); }
+    else if (k === 'dash') { this.nz({ d: 0.26, a: 0.03, f0: 3200, f1: 1100, q: 1.6, v: 0.8, pan: (Math.random() - 0.5) * 0.5 }); this.nz({ d: 0.3, a: 0.02, f0: 400, f1: 150, type: 'lowpass', v: 0.6, src: 'brown' }); this.th(90, 50, 0.15, 0.3); }
+    else if (k === 'water') { // splash crest + swell + bubbles
+      this.nz({ d: 0.35, a: 0.008, f0: 3800, f1: 2200, type: 'highpass', q: 0.5, v: 0.28, r: 0.3 }); this.nz({ d: 0.7, a: 0.1, f0: 1100, f1: 380, q: 1.0, v: 0.3, r: 0.3 }); this.nz({ d: 0.5, a: 0.02, f0: 260, f1: 140, type: 'lowpass', v: 0.3, src: 'brown' });
+      this.drops(9, 0.5, 0.2); }
+    else if (k === 'wind') { // two slow resonant sweeps: a gust
+      this.nz({ d: 1.0, a: 0.32, f0: 350, f1: 1500, q: 4.5, v: 0.34, r: 0.4, pan: -0.3 }); this.nz({ d: 0.95, a: 0.28, f0: 1700, f1: 600, q: 5.5, v: 0.26, r: 0.4, pan: 0.3 }); this.nz({ d: 0.8, a: 0.2, f0: 2400, f1: 3600, q: 2, v: 0.05, type: 'highpass' }); this.nz({ d: 1.0, a: 0.3, f0: 260, f1: 120, type: 'lowpass', v: 0.6, src: 'brown', r: 0.3 }); }
+    else if (k === 'jump') { this.nz({ d: 0.16, a: 0.03, f0: 400, f1: 1300, q: 1.2, v: 0.5 }); this.th(120, 70, 0.08, 0.15); }
+    else if (k === 'ui') { this.th(900, 1100, 0.05, 0.12); this.nz({ d: 0.03, a: 0.001, f0: 4000, type: 'highpass', v: 0.06 }); }
+    else if (k === 'ko') { this.th(80, 24, 1.0, 0.9, 0, 0.4); this.nz({ d: 1.2, a: 0.02, f0: 700, f1: 90, type: 'lowpass', v: 0.6, src: 'brown', r: 0.5 }); this.grains(14, 0.7, { f0: 800, d: 0.05, v: 0.35, q: 3, r: 0.3 }); }
+    else if (k === 'win') { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => { const c = this.ctx, t = c.currentTime + i * 0.11, o = c.createOscillator(), g = c.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.14, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9); o.connect(g); g.connect(this.out); const rs = c.createGain(); rs.gain.value = 0.6; g.connect(rs); rs.connect(this.rev); o.start(t); o.stop(t + 0.95); }); }
   },
 };
 /* ============ world: renderer, toon materials, outlined meshes, arena, colliders ============ */
@@ -238,68 +265,179 @@ const JN = ['hips', 'spine', 'chest', 'neck', 'head', 'uaL', 'uaR', 'faL', 'faR'
 const IX = {}; JN.forEach((n, i) => { IX[n] = i * 3; });
 const K_HY = JN.length * 3, NP = K_HY + 1;
 const LOOKS = {
-  earth: { skin: '#8a5a3b', pants: '#4a4f2c', shirt: '#8a7a45', trim: '#d6c07a', boot: '#2b2118', glow: '#c8b48a', bare: true },
-  fire: { skin: '#7a4a2e', pants: '#2c1a1a', shirt: '#8e2420', trim: '#f08a1f', boot: '#1d1412', glow: '#ff9a2a' },
+  earth: { skin: '#8a5a3b', pants: '#5a6034', shirt: '#8a7a45', trim: '#3f4526', boot: '#7a4f33', glow: '#c8b48a', bare: true, capri: true },
+  fire: { skin: '#7a4a2e', pants: '#2a1a1c', shirt: '#8e2420', trim: '#f08a1f', boot: '#1b1416', glow: '#ff9a2a' },
   water: { skin: '#8a5a3b', pants: '#1d3550', shirt: '#2f7fb0', trim: '#bfe8ff', boot: '#16222e', glow: '#6cc4ff' },
   wind: { skin: '#946245', pants: '#6b6552', shirt: '#e8e2d0', trim: '#e0b030', boot: '#3a3226', glow: '#ffffff' },
 };
-const _tv = new THREE.Vector3();
-const _tg = {};
-function tubeGeo(rt, rb, len) { const k = rt + '|' + rb + '|' + len; return _tg[k] || (_tg[k] = new THREE.CylinderGeometry(rt, rb, len, 18, 1)); }
-/* tapered limb segment centred on y, with a thin ink outline */
-function tube(parent, rt, rb, len, mat, x, y, z, zs, w) {
-  const g = new THREE.Group(), m = new THREE.Mesh(tubeGeo(rt, rb, len), mat); m.castShadow = true; g.add(m);
-  if (w > 0) g.add(new THREE.Mesh(tubeGeo(rt + w, rb + w, len + w * 1.6), OUT));
-  g.position.set(x, y, z); g.scale.z = zs || 1; parent.add(g); return g;
+/* follow-through: parts further from the hips are springier and lag behind the ones below them */
+const LK = 1.26, fy = (y) => (y >= 0.9 ? y : 0.9 - (0.9 - y) * LK); /* longer legs: everything below the hip joint is stretched downward; the foot-pin lifts the body */
+const WJ = [], ZJ = [];
+{ const m = { hips: [1, 1], spine: [0.92, 0.95], chest: [0.85, 0.9], neck: [0.75, 0.85], head: [0.65, 0.8], ua: [0.85, 0.85], fa: [0.75, 0.8], h: [0.6, 0.7], th: [1, 1], sh: [0.95, 0.95], ft: [0.9, 0.9] };
+  JN.forEach((n, i) => { const k = n.replace(/[LR]$/, ''); WJ[i] = (m[k] || [1, 1])[0]; ZJ[i] = (m[k] || [1, 1])[1]; }); }
+const _tv = new THREE.Vector3(), _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tq = new THREE.Quaternion(), _tq2 = new THREE.Quaternion(), _DOWN = new THREE.Vector3(0, -1, 0);
+
+/* ---- live tuning (sliders in the TUNE panel, saved on the device) ---- */
+const TUNE_DEF = [
+  ['spring', 'Joint stiffness', 0.5, 1.6, 1], ['damp', 'Joint damping (low = more overshoot)', 0.4, 1.6, 1], ['lean', 'Lean / bank into motion', 0, 2, 1.5], ['stride', 'Stride speed', 0.6, 1.6, 1.2],
+  ['bob', 'Run bounce', 0, 2, 1], ['cloth', 'Cloth stiffness', 0.3, 2, 1], ['clothDamp', 'Cloth damping (low = swingier)', 0.3, 2, 1], ['clothSway', 'Cloth hangs with gravity', 0, 2, 1],
+];
+const TUNE = {}; TUNE_DEF.forEach((d) => { TUNE[d[0]] = d[4]; });
+try { const j = JSON.parse(localStorage.getItem('stonefire.tune') || '{}'); for (const k in j) if (k in TUNE && isFinite(j[k])) TUNE[k] = +j[k]; } catch (e) { /* ignore */ }
+
+/* ---- smooth body: one skinned mesh built from swept elliptical rings, weights blended across the joints ---- */
+const BONES = JN.concat(['clL', 'clR', 'clH']), BI = {}; BONES.forEach((n, i) => { BI[n] = i; });
+const sstep = (t) => { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); };
+const col3 = (h) => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
+const shade3 = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+/* weights for a vertical chain: bones from top to bottom, bounds = joint heights between them (descending), hw = blend half-width */
+function chainW(y, bones, bounds, hw) {
+  const nb = bones.length, u = bounds.map((b, j) => sstep((y - (b - hw[j])) / (2 * hw[j]))), out = []; let rest = 1;
+  for (let k = 0; k < nb; k++) { const w = (k < nb - 1 ? u[k] : 1) * rest; out.push([BI[bones[k]], w]); rest *= (k < nb - 1 ? 1 - u[k] : 1); }
+  return out;
+}
+function densify(rings, step) {
+  const out = [], g = (i) => rings[Math.max(0, Math.min(rings.length - 1, i))];
+  for (let i = 0; i < rings.length - 1; i++) {
+    const r1 = rings[i], r2 = rings[i + 1], dy = r1.y - r2.y; out.push(r1); if (dy < 0.004) continue;
+    const n = Math.floor(dy / step); const r0 = g(i - 1), r3 = g(i + 2);
+    for (let k = 1; k <= n; k++) {
+      const t = k / (n + 1), cr = (a, b, c, d) => 0.5 * ((2 * b) + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+      const sm = (r0.y - r1.y < 0.004 || r2.y - r3.y < 0.004);
+      out.push({ y: r1.y - dy * t, rx: sm ? lerp(r1.rx, r2.rx, t) : Math.max(0.004, cr(r0.rx, r1.rx, r2.rx, r3.rx)), rz: sm ? lerp(r1.rz, r2.rz, t) : Math.max(0.004, cr(r0.rz, r1.rz, r2.rz, r3.rz)), c: r1.c });
+    }
+  }
+  out.push(rings[rings.length - 1]); return out;
+}
+class SkinB {
+  constructor() { this.P = []; this.C = []; this.SI = []; this.SW = []; this.I = []; this.n = 0; }
+  /* rings: top to bottom, {y, rx, rz, c:[r,g,b]}; opt: cx, cz, N, wf(y)->[[bone,w]...], mod(x,y,z,a)->[dx,dz,shade], caps */
+  chain(rings, opt) {
+    const N = opt.N || 20, cx = opt.cx || 0, cz = opt.cz || 0, base = this.n;
+    for (const r of rings) {
+      const ws = opt.wf(r.y); let sum = 0; for (const w of ws) sum += w[1]; ws.sort((p, q) => q[1] - p[1]); while (ws.length < 4) ws.push([0, 0]);
+      for (let k = 0; k < N; k++) {
+        const a = k / N * TAU; let x = cx + r.rx * Math.cos(a), z = cz + r.rz * Math.sin(a), sh = 1;
+        if (opt.mod) { const m = opt.mod(x - cx, r.y, z - cz, a, r); x += m[0]; z += m[1]; sh = m[2]; }
+        this.P.push(x, r.y, z); this.C.push(r.c[0] * sh, r.c[1] * sh, r.c[2] * sh);
+        for (let q = 0; q < 4; q++) { this.SI.push(ws[q][0]); this.SW.push(sum > 0 ? ws[q][1] / sum : 0); }
+      }
+    }
+    this.n += rings.length * N;
+    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < N; k++) {
+      const k1 = (k + 1) % N, A = base + i * N + k, A1 = base + i * N + k1, B = base + (i + 1) * N + k, B1 = base + (i + 1) * N + k1;
+      this.I.push(A, A1, B, A1, B1, B);
+    }
+    if (opt.caps !== false) for (const top of [true, false]) {
+      const ri = top ? 0 : rings.length - 1, r = rings[ri], pi = this.n++, ws = opt.wf(r.y); let sum = 0; for (const w of ws) sum += w[1]; ws.sort((p, q) => q[1] - p[1]); while (ws.length < 4) ws.push([0, 0]);
+      this.P.push(cx, r.y + (top ? 0.002 : -0.002), cz); this.C.push(r.c[0], r.c[1], r.c[2]); for (let q = 0; q < 4; q++) { this.SI.push(ws[q][0]); this.SW.push(sum > 0 ? ws[q][1] / sum : 0); }
+      for (let k = 0; k < N; k++) { const a = base + ri * N + k, b = base + ri * N + (k + 1) % N; if (top) this.I.push(pi, b, a); else this.I.push(pi, a, b); }
+    }
+  }
+  /* ellipsoid blob, all weight on one bone (or wf) */
+  blob(c, r, col, bone, N, M, wf) {
+    const rings = []; M = M || 10; for (let i = 0; i <= M; i++) { const ph = i / M * Math.PI, sr = Math.max(0.004, Math.sin(ph)); rings.push({ y: c[1] + r[1] * Math.cos(ph), rx: r[0] * sr, rz: r[2] * sr, c: col }); }
+    this.chain(rings, { cx: c[0], cz: c[2], N: N || 16, wf: wf || (() => [[BI[bone], 1]]), caps: false });
+  }
+  build(mat, outlineMat, thick) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.C, 3));
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.SI, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.SW, 4)); g.setIndex(this.I); g.computeVertexNormals();
+    const og = g.clone(), po = og.attributes.position, no = og.attributes.normal; for (let i = 0; i < po.count; i++) po.setXYZ(i, po.getX(i) + no.getX(i) * thick, po.getY(i) + no.getY(i) * thick, po.getZ(i) + no.getZ(i) * thick);
+    const m = new THREE.SkinnedMesh(g, mat), o = new THREE.SkinnedMesh(og, outlineMat); m.frustumCulled = o.frustumCulled = false; m.castShadow = true; return [m, o];
+  }
 }
 
 class Avatar {
   constructor(look) {
     this.look = look; this.root = new THREE.Group(); this.tumble = new THREE.Group(); this.tumble.position.y = 0.95; this.body = new THREE.Group(); this.body.position.y = -0.95;
     this.root.add(this.tumble); this.tumble.add(this.body);
-    const mk = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradTex(), emissive: new THREE.Color(0x000000) });
-    const SK = mk(look.skin), PA = mk(look.pants), TR = mk(look.trim), SH = mk(look.shirt || look.pants), BO = mk(look.boot || '#222'); this.mats = [SK, PA, TR, SH, BO];
-    const DK = new THREE.MeshBasicMaterial({ color: 0x140e0a });
-    const J = this.J = {}, mkj = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); J[n] = g; return g; };
-    const part = (j, geo, mat, x, y, z, sx, sy, sz, w) => { const g = solid(geo, mat, sx, sy, sz, w == null ? 0.011 : w); g.position.set(x, y, z); j.add(g); return g; };
-    const TOP = look.bare ? SK : SH, DSK = mk(new THREE.Color(look.skin).offsetHSL(0, 0, -0.075)); this.mats.push(DSK);
+    const mat = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gradTex(), emissive: new THREE.Color(0x000000) }); this.mats = [mat];
+    const mk = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradTex(), emissive: new THREE.Color(0x000000) }), SK = mk(look.skin), DK = new THREE.MeshBasicMaterial({ color: 0x140e0a }); this.mats.push(SK);
+    const OUTL = new THREE.MeshBasicMaterial({ color: 0x140e0a, side: THREE.BackSide });
+    // skeleton: the same 17 joints, as real bones, plus 3 cloth bones that swing on their own
+    const J = this.J = {}, mkj = (n, parent, x, y, z) => { const g = new THREE.Bone(); g.position.set(x, y, z); parent.add(g); J[n] = g; return g; };
     mkj('hips', this.body, 0, 0.94, 0); mkj('spine', J.hips, 0, 0.07, 0); mkj('chest', J.spine, 0, 0.16, 0); mkj('neck', J.chest, 0, 0.38, 0); mkj('head', J.neck, 0, 0.09, 0);
     for (const s of [-1, 1]) {
       const S = s < 0 ? 'L' : 'R';
-      mkj('ua' + S, J.chest, s * 0.262, 0.3, 0); mkj('fa' + S, J['ua' + S], 0, -0.29, 0); mkj('h' + S, J['fa' + S], 0, -0.27, 0);
-      mkj('th' + S, J.hips, s * 0.105, -0.04, 0); mkj('sh' + S, J['th' + S], 0, -0.45, 0); mkj('ft' + S, J['sh' + S], 0, -0.43, 0);
+      mkj('ua' + S, J.chest, s * 0.2, 0.3, 0); mkj('fa' + S, J['ua' + S], 0, -0.29, 0); mkj('h' + S, J['fa' + S], 0, -0.27, 0);
+      mkj('th' + S, J.hips, s * 0.105, -0.04, 0); mkj('sh' + S, J['th' + S], 0, -0.45 * LK, 0); mkj('ft' + S, J['sh' + S], 0, -0.43 * LK, 0); mkj('cl' + S, J['sh' + S], 0, 0, 0);
     }
+    mkj('clH', J.hips, 0, 0, 0);
     for (const n of ['hips', 'spine', 'chest', 'neck', 'head']) J[n].rotation.order = 'YXZ';
-    // pelvis + belt, waist, V-shaped torso with pecs, abs, lats and traps
-    part(J.hips, GSH, PA, 0, -0.02, 0, 0.165, 0.125, 0.12); tube(J.hips, 0.172, 0.172, 0.05, TR, 0, 0.09, 0, 0.74, 0.008);
-    tube(J.spine, 0.145, 0.13, 0.25, SK, 0, 0.08, 0, 0.7, 0.01); tube(J.spine, 0.157, 0.14, 0.26, TOP, 0, 0.1, 0, 0.74, 0.008);
-    tube(J.chest, 0.255, 0.17, 0.32, SK, 0, 0.14, 0, 0.62, 0.01); tube(J.chest, 0.268, 0.178, 0.33, TOP, 0, 0.14, 0, 0.66, 0.008);
+    // colours
+    const SKc = col3(look.skin), DKc = shade3(SKc, 0.8), PAc = col3(look.pants), SHc = col3(look.shirt || look.pants), TRc = col3(look.trim), BOc = col3(look.boot || '#222'), bare = !!look.bare, TOP = bare ? SKc : SHc;
+    const B = new SkinB(), G = (v) => Math.exp(-v * v);
+    // torso: V-shaped, pecs, ab grooves, lats; shirt hem hangs on a cloth bone
+    const tw = (y) => { const w = chainW(y, ['neck', 'chest', 'spine', 'hips'], [1.52, 1.17, 1.01], [0.04, 0.08, 0.06]); if (!bare && y < 0.97) { const c = sstep((0.97 - y) / 0.13) * 0.9; for (const q of w) q[1] *= (1 - c); w.push([BI.clH, c]); } return w; };
+    const tr = []; const R = (y, rx, rz, c) => tr.push({ y, rx, rz, c });
+    R(1.545, 0.062, 0.062, SKc); R(1.51, 0.115, 0.085, SKc); R(1.48, 0.17, 0.105, SKc); R(1.478, 0.17, 0.105, TOP); R(1.43, 0.19, 0.118, TOP); R(1.36, 0.19, 0.128, TOP); R(1.28, 0.178, 0.128, TOP); R(1.2, 0.16, 0.118, TOP); R(1.12, 0.145, 0.108, TOP); R(1.04, 0.136, 0.1, TOP);
+    if (bare) { R(0.985, 0.138, 0.1, TOP); R(0.984, 0.14, 0.102, TRc); R(0.93, 0.148, 0.108, TRc); R(0.929, 0.15, 0.11, PAc); R(0.86, 0.158, 0.118, PAc); R(0.8, 0.135, 0.1, PAc); R(0.77, 0.06, 0.05, PAc); }
+    else { R(0.95, 0.145, 0.106, TOP); R(0.86, 0.165, 0.122, TOP); R(0.8, 0.17, 0.13, TOP); R(0.799, 0.12, 0.1, PAc); R(0.77, 0.06, 0.05, PAc); }
+    B.chain(densify(tr, 0.022), { N: 32, wf: tw, mod: (x, y, z, a) => {
+      let dz = 0, sh = 1; if (z > 0) { dz += 0.032 * G((Math.abs(x) - 0.1) / 0.075) * G((y - 1.27) / 0.065); }                         // pecs
+      if (y > 1.3 && y < 1.5) dz -= 0.012 * G((Math.abs(x) - 0.12) / 0.09);                                                            // traps / upper back mass
+      if (z < 0) dz -= 0.02 * G((Math.abs(x) - 0.13) / 0.08) * G((y - 1.2) / 0.1);                                                      // lats / back
+      if (bare && z > 0) { sh -= 0.2 * G((y - 1.208) / 0.014) * (Math.abs(x) < 0.19 ? 1 : 0); sh -= 0.18 * G(x / 0.011) * (y < 1.205 && y > 1.0 ? 1 : 0); for (const ay of [1.14, 1.075, 1.01]) sh -= 0.15 * G((y - ay) / 0.011) * (Math.abs(x) < 0.07 ? 1 : 0); }
+      return [0, dz, Math.max(0.6, sh)]; } });
+    // neck + head (bald): skull and jaw blobs, face features are small separate meshes
+    const nr = []; nr.push({ y: 1.71, rx: 0.045, rz: 0.045, c: SKc }, { y: 1.66, rx: 0.062, rz: 0.06, c: SKc }, { y: 1.6, rx: 0.07, rz: 0.066, c: SKc }, { y: 1.55, rx: 0.08, rz: 0.072, c: SKc }, { y: 1.5, rx: 0.1, rz: 0.085, c: SKc });
+    nr.forEach((q) => { q.rx *= 1.3; q.rz *= 1.3; }); B.chain(densify(nr, 0.025), { N: 18, wf: (y) => chainW(y, ['head', 'neck', 'chest'], [1.64, 1.55], [0.04, 0.05]), caps: false });
+    B.blob([0, 1.75, 0], [0.115, 0.14, 0.125], SKc, 'head', 22, 14); B.blob([0, 1.684, 0.032], [0.083, 0.074, 0.084], SKc, 'head', 18, 10);
     for (const s of [-1, 1]) {
-      part(J.chest, GSH, TOP, s * 0.105, 0.22, 0.1, 0.108, 0.078, 0.062, 0.006); part(J.chest, GSH, TOP, s * 0.21, 0.12, -0.03, 0.07, 0.15, 0.08, 0.006); part(J.chest, GSH, SK, s * 0.12, 0.35, -0.03, 0.115, 0.05, 0.085, 0.006);
-      part(J.chest, GSH, SK, s * 0.262, 0.3, 0, 0.098, 0.095, 0.095, 0.008);
-      if (look.bare) for (let r = 0; r < 3; r++) part(J.spine, GSH, DSK, s * 0.042, 0.03 + r * 0.075, 0.108 - r * 0.004, 0.04, 0.03, 0.02, 0);
+      const S = s < 0 ? 'L' : 'R', cx = s * 0.2, other = s * -1;
+      // arm: deltoid, bicep/tricep, elbow, forearm bulge, wrist wrap
+      const aw = (y) => { const w = chainW(y, ['ua' + S, 'fa' + S, 'h' + S], [1.18, 0.91], [0.06, 0.04]); const c = sstep((y - 1.4) / 0.12) * 0.55; if (c > 0) { for (const q of w) q[1] *= (1 - c); w.push([BI.chest, c]); } return w; };
+      const ar = []; const A = (y, rx, rz, c) => ar.push({ y, rx, rz, c: c || SKc });
+      A(1.545, 0.04, 0.04); A(1.52, 0.07, 0.068); A(1.49, 0.085, 0.08); A(1.44, 0.078, 0.078); A(1.37, 0.068, 0.07); A(1.3, 0.058, 0.06); A(1.22, 0.05, 0.052); A(1.17, 0.048, 0.05); A(1.1, 0.056, 0.054); A(1.03, 0.05, 0.048); A(0.99, 0.04, 0.04);
+      A(0.97, 0.04, 0.04, TRc); A(0.93, 0.039, 0.039, TRc); A(0.929, 0.032, 0.032); A(0.9, 0.028, 0.028);
+      B.chain(densify(ar, 0.025), { N: 20, cx, wf: aw, mod: (x, y, z) => [0, (y > 1.28 && y < 1.42 ? 0.014 * G((y - 1.34) / 0.05) : 0) + (y > 1.0 && y < 1.15 ? 0.006 : 0), 1] });
+      B.blob([cx, 0.855, 0.006], [0.059, 0.066, 0.068], SKc, 'h' + S, 16, 10); B.blob([cx + other * 0.034, 0.865, 0.048], [0.024, 0.026, 0.034], SKc, 'h' + S, 10, 8);
+      // legs: skin, then baggy pants whose lower part swings on a cloth bone, then boots
+      const cxl = s * 0.105, lw = (y) => chainW(y, ['hips', 'th' + S, 'sh' + S, 'ft' + S], [0.9, fy(0.45), fy(0.02)], [0.05, 0.05, 0.035 * LK]);
+      const lr = []; const Lr = (y, rx, rz) => lr.push({ y: fy(y), rx, rz, c: SKc });
+      Lr(0.98, 0.1, 0.1); Lr(0.9, 0.1, 0.1); Lr(0.78, 0.092, 0.095); Lr(0.66, 0.082, 0.09); Lr(0.55, 0.07, 0.075); Lr(0.47, 0.058, 0.064); Lr(0.42, 0.056, 0.062); Lr(0.34, 0.06, 0.07); Lr(0.22, 0.046, 0.05); Lr(0.1, 0.036, 0.04); Lr(0.05, 0.032, 0.035);
+      B.chain(densify(lr, 0.03), { N: 18, cx: cxl, wf: lw, mod: (x, y) => [0, (y > 0.58 && y < 0.78 ? 0.014 * G((y - 0.68) / 0.08) : 0) - (y > 0.25 && y < 0.42 ? 0.016 * G((y - 0.33) / 0.06) : 0), 1] });
+      const cb = 'cl' + S, pw = (y) => { const w = chainW(y, ['hips', 'th' + S, 'sh' + S], [0.9, fy(0.47)], [0.05, 0.06]), c = sstep((fy(0.47) - y) / (0.3 * LK)) * 0.96; for (const q of w) if (q[0] === BI['sh' + S]) { w.push([BI[cb], q[1] * c]); q[1] *= (1 - c); } return w; };
+      const pr = []; const P = (y, rx, rz, c) => pr.push({ y: fy(y), rx, rz, c: c || PAc });
+      P(1.0, 0.14, 0.13); P(0.93, 0.138, 0.128); P(0.85, 0.135, 0.126); P(0.7, 0.122, 0.118); P(0.56, 0.108, 0.108); P(0.47, 0.1, 0.1);
+      if (look.capri) { P(0.4, 0.097, 0.097); P(0.365, 0.092, 0.092); P(0.364, 0.092, 0.092, TRc); P(0.335, 0.088, 0.088, TRc); P(0.334, 0.088, 0.088); P(0.31, 0.075, 0.075); P(0.295, 0.05, 0.05); }
+      else { P(0.36, 0.098, 0.098); P(0.27, 0.1, 0.1); P(0.21, 0.098, 0.098); P(0.19, 0.094, 0.094); P(0.189, 0.098, 0.098, TRc); P(0.165, 0.092, 0.092, TRc); P(0.164, 0.09, 0.09); P(0.14, 0.075, 0.075); P(0.115, 0.058, 0.058); P(0.1, 0.03, 0.03); }
+      B.chain(densify(pr, 0.03), { N: 22, cx: cxl, wf: pw, mod: (x, y, z) => [0, 0, 1] });
+      if (!bare) { const br = []; br.push({ y: fy(0.25), rx: 0.074, rz: 0.078, c: BOc }, { y: fy(0.225), rx: 0.076, rz: 0.08, c: BOc }, { y: fy(0.224), rx: 0.079, rz: 0.083, c: TRc }, { y: fy(0.2), rx: 0.079, rz: 0.083, c: TRc }, { y: fy(0.199), rx: 0.076, rz: 0.08, c: BOc }, { y: fy(0.1), rx: 0.07, rz: 0.075, c: BOc }, { y: fy(0.03), rx: 0.06, rz: 0.07, c: BOc });
+        B.chain(densify(br, 0.03), { N: 16, cx: cxl, wf: (y) => chainW(y, ['sh' + S, 'ft' + S], [fy(0.02)], [0.05]) }); }
+      B.blob([cxl, fy(-0.005), 0.062], [0.067, 0.064, 0.148], bare ? DKc : BOc, 'ft' + S, 18, 12);
     }
-    if (look.bare) part(J.chest, GSH, DSK, 0, 0.2, 0.108, 0.012, 0.08, 0.012, 0);
-    tube(J.neck, 0.062, 0.07, 0.13, SK, 0, 0.04, 0, 1, 0.008);
-    // bald head with a strong jaw, brow, nose, eyes and ears
-    part(J.head, GSH, SK, 0, 0.1, 0, 0.1, 0.122, 0.11); part(J.head, GSH, SK, 0, 0.042, 0.03, 0.082, 0.072, 0.082, 0.006);
+    const [m, o] = B.build(mat, OUTL, 0.0135); this.body.add(m); this.body.add(o); this.root.updateMatrixWorld(true);
+    const sk = new THREE.Skeleton(BONES.map((n) => J[n])); m.bind(sk); o.bind(sk); this.skin = m;
+    // face features (small, un-skinned, parented to the head bone)
+    const part = (j, geo, mt, x, y, z, sx, sy, sz, w) => { const g = solid(geo, mt, sx, sy, sz, w == null ? 0.008 : w); g.position.set(x, y, z); j.add(g); return g; };
     part(J.head, GSH, SK, 0, 0.082, 0.106, 0.019, 0.036, 0.028, 0); part(J.head, GSH, DK, 0, 0.13, 0.099, 0.056, 0.012, 0.02, 0);
     for (const s of [-1, 1]) { part(J.head, GSH, DK, s * 0.042, 0.108, 0.102, 0.013, 0.011, 0.01, 0); part(J.head, GSH, SK, s * 0.1, 0.09, 0, 0.016, 0.034, 0.024, 0.004); }
-    // arms: deltoid, tapered upper arm with bicep/tricep, forearm with bulge, wrist wrap, fist with thumb
-    for (const s of [-1, 1]) {
-      const S = s < 0 ? 'L' : 'R';
-      tube(J['ua' + S], 0.074, 0.055, 0.29, SK, 0, -0.145, 0, 1, 0.009); part(J['ua' + S], GSH, SK, 0, -0.09, 0.035, 0.07, 0.1, 0.07, 0.006); part(J['ua' + S], GSH, SK, 0, -0.1, -0.035, 0.062, 0.09, 0.06, 0.006);
-      part(J['fa' + S], GSH, SK, 0, 0, 0, 0.056, 0.056, 0.056, 0.006);
-      tube(J['fa' + S], 0.056, 0.04, 0.27, SK, 0, -0.135, 0, 1, 0.009); part(J['fa' + S], GSH, SK, 0, -0.07, 0.005, 0.06, 0.105, 0.06, 0.006); tube(J['fa' + S], 0.046, 0.046, 0.065, TR, 0, -0.225, 0, 1, 0.006);
-      part(J['h' + S], GSH, SK, 0, -0.05, 0.008, 0.058, 0.064, 0.066, 0.008); part(J['h' + S], GSH, SK, s * -0.032, -0.04, 0.048, 0.022, 0.024, 0.032, 0.004);
-      tube(J['th' + S], 0.118, 0.08, 0.46, PA, 0, -0.225, 0, 1, 0.009); part(J['th' + S], GSH, PA, 0, -0.14, 0.04, 0.104, 0.18, 0.1, 0.006); part(J['sh' + S], GSH, PA, 0, 0, 0, 0.082, 0.082, 0.082, 0.006);
-      tube(J['sh' + S], 0.078, 0.058, 0.43, PA, 0, -0.215, 0, 1, 0.009); part(J['sh' + S], GSH, PA, 0, -0.1, -0.035, 0.074, 0.125, 0.074, 0.006); tube(J['sh' + S], 0.066, 0.066, 0.055, TR, 0, -0.36, 0, 1, 0.006);
-      part(J['ft' + S], GSH, BO, 0, -0.035, 0.065, 0.064, 0.052, 0.138, 0.008);
-    }
-    this.S = new Float32Array(NP); this.V = new Float32Array(NP); this.T = new Float32Array(NP);
+    // cloth: hanging chains that lag behind the body in world space
+    const mkc = (bone, L, mx) => ({ bone, L, mx, p: new THREE.Vector3(), v: new THREE.Vector3(), init: false });
+    this.cloth = [mkc(J.clL, 0.4, 0.75), mkc(J.clR, 0.4, 0.75), mkc(J.clH, 0.14, 0.8)];
     this.pin = 0; this.t = Math.random() * 9; this.ph = 0; this.flash = 0; this.stiff = 1; this.lie = 0; this.snap = true;
+    this.S = new Float32Array(NP); this.V = new Float32Array(NP); this.T = new Float32Array(NP);
     this.blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.blob.rotation.x = -Math.PI / 2; this.blob.position.y = 0.03; this.root.add(this.blob);
+  }
+  /* loose clothing: each chain is a spring-damped point hanging from its bone; the bone is rotated toward it */
+  clothStep(dt) {
+    const k = 150 * TUNE.cloth, c = 9 * TUNE.clothDamp * Math.sqrt(TUNE.cloth), gm = clamp(0.3 * TUNE.clothSway, 0, 0.9), n = 2, h = dt / n;
+    for (const cl of this.cloth) {
+      const b = cl.bone, par = b.parent; b.getWorldPosition(_ta); par.getWorldQuaternion(_tq); _tb.copy(_DOWN).applyQuaternion(_tq);
+      const tx = _ta.x + (_tb.x * (1 - gm) + _DOWN.x * gm) * cl.L, ty = _ta.y + (_tb.y * (1 - gm) + _DOWN.y * gm) * cl.L, tz = _ta.z + (_tb.z * (1 - gm) + _DOWN.z * gm) * cl.L;
+      if (!cl.init || Math.hypot(cl.p.x - tx, cl.p.y - ty, cl.p.z - tz) > 1.5 || this.snap) { cl.p.set(tx, ty, tz); cl.v.set(0, 0, 0); cl.init = true; }
+      for (let i = 0; i < n; i++) {
+        cl.v.x += (k * (tx - cl.p.x) - c * cl.v.x) * h; cl.v.y += (k * (ty - cl.p.y) - c * cl.v.y) * h; cl.v.z += (k * (tz - cl.p.z) - c * cl.v.z) * h;
+        cl.p.x += cl.v.x * h; cl.p.y += cl.v.y * h; cl.p.z += cl.v.z * h;
+        let dx = cl.p.x - _ta.x, dy = cl.p.y - _ta.y, dz = cl.p.z - _ta.z; const l = Math.hypot(dx, dy, dz) || 1; cl.p.set(_ta.x + dx / l * cl.L, _ta.y + dy / l * cl.L, _ta.z + dz / l * cl.L);
+      }
+      _tb.set(cl.p.x - _ta.x, cl.p.y - _ta.y, cl.p.z - _ta.z).normalize(); _tq2.copy(_tq).invert(); _tb.applyQuaternion(_tq2);
+      const q = b.quaternion.setFromUnitVectors(_DOWN, _tb), ang = 2 * Math.acos(clamp(q.w, -1, 1));
+      if (ang > cl.mx) { _tq.identity(); _tq.slerp(q, cl.mx / ang); q.copy(_tq); }
+      b.quaternion.copy(q); b.updateMatrixWorld(true);
+    }
   }
   wp(name) { this.J[name].getWorldPosition(_tv); return { x: _tv.x, y: _tv.y, z: _tv.z }; }
 
@@ -333,14 +471,32 @@ class Avatar {
       }
     };
     const an = st.anim, u = st.u || 0;
-    if (an === 'run') {
-      const A = clamp(st.spd, 0, 1.2), p = this.ph, s = Math.sin(p), c = Math.cos(p), ln = 0.42 * A;
-      T[K_HY] = -0.05 - 0.1 * A * Math.abs(c);
-      set('hips', 0.03 * A, 0.26 * s * A, 0.09 * s * A); set('spine', ln * 0.6, -0.16 * s * A, -0.05 * s * A); set('chest', ln * 0.4, -0.34 * s * A, 0.04 * s * A); set('neck', -ln * 0.55, 0.22 * s * A, 0); set('head', 0, 0.06 * s * A, 0);
-      set('thL', -s * 1.2 * A, 0, -0.05); set('thR', s * 1.2 * A, 0, 0.05);
-      set('shL', Math.max(0, 0.12 + A * (0.5 + 0.7 * Math.sin(p + 1.3))), 0, 0); set('shR', Math.max(0, 0.12 + A * (0.5 + 0.7 * Math.sin(p + 1.3 + Math.PI))), 0, 0);
+    if (an === 'run') { // hunched sprint: deep forward lean, wide arm pumps, high knee drive, counter-twisting shoulders
+      const A = st.spd > 0.05 ? clamp(Math.pow(st.spd, 0.75) * 1.0 + 0.1, 0, 1.2) : 0, p = this.ph, s = Math.sin(p), c = Math.cos(p), ln = 0.5 * A;
+      T[K_HY] = -0.1 - 0.16 * A * Math.abs(c) * TUNE.bob;
+      set('hips', 0.1 * A, 0.42 * s * A, 0.16 * s * A); set('spine', ln * 0.65, -0.28 * s * A, -0.08 * s * A); set('chest', ln * 0.45, -0.5 * s * A, 0.06 * s * A); set('neck', -ln * 0.7, 0.3 * s * A, 0); set('head', 0, 0.08 * s * A, 0);
+      set('thL', -s * 1.8 * A - 0.14 * A, 0, -0.1); set('thR', s * 1.8 * A - 0.14 * A, 0, 0.1);
+      set('shL', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1))), 0, 0); set('shR', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1 + Math.PI))), 0, 0);
       set('ftL', -(T[IX.thL] + T[IX.shL]) * 0.6, 0, 0); set('ftR', -(T[IX.thR] + T[IX.shR]) * 0.6, 0, 0);
-      set('uaL', s * 1.15 * A - 0.1, 0, -0.2); set('uaR', -s * 1.15 * A - 0.1, 0, 0.2); set('faL', -1.1 - 0.5 * s * A, 0, 0); set('faR', -1.1 + 0.5 * s * A, 0, 0);
+      set('uaL', s * 1.6 * A - 0.15, 0, -0.3); set('uaR', -s * 1.6 * A - 0.15, 0, 0.3); set('faL', -1.2 - 0.6 * s * A, 0, 0); set('faR', -1.2 + 0.6 * s * A, 0, 0);
+    } else if (an === 'crouch') { // landing / low ready: very wide, hips almost on heels, fingertips toward the floor
+      const k = 1 - seg(u, 0.55, 1); T[K_HY] = -0.5 * k; set('hips', 0.2 * k, 0, 0); set('spine', 0.6 * k, 0, 0); set('chest', 0.25 * k, 0, 0); set('neck', -0.5 * k, 0, 0);
+      set('uaL', 0.2 * k, 0, -0.75 * k); set('faL', -0.5 * k, 0, 0); set('uaR', 0.2 * k, 0, 0.75 * k); set('faR', -0.5 * k, 0, 0);
+      set('thL', -1.35 * k, 0, -0.62 * k); set('shL', 2.1 * k, 0, 0); set('ftL', -0.6 * k, 0, 0); set('thR', -1.35 * k, 0, 0.62 * k); set('shR', 2.1 * k, 0, 0); set('ftR', -0.6 * k, 0, 0);
+    } else if (an === 'slide') { // low ground slide: one hand down, lead leg out straight, rear leg folded under
+      T[K_HY] = -0.58; set('hips', 0.25, 0.25, 0); set('spine', 0.5, -0.2, 0); set('chest', 0.3, -0.25, 0); set('neck', -0.6, 0.1, 0);
+      set('uaL', 0.3, 0, -0.7); set('faL', -0.2, 0, 0); set('uaR', -1.0, 0, 0.5); set('faR', -1.5, 0, 0);
+      set('thL', -1.55, 0, -0.18); set('shL', 0.05, 0, 0); set('ftL', 0.5, 0, 0); set('thR', -0.9, 0, 0.35); set('shR', 2.3, 0, 0); set('ftR', -0.4, 0, 0);
+    } else if (an === 'lunge') { // wide-legged lunge strike (front arm drives out)
+      const w = seg(u, 0, 0.3) * (1 - seg(u, 0.3, 0.5)), k = seg(u, 0.3, 0.5) * (1 - seg(u, 0.7, 1)), S = st.i === 1 ? 'R' : 'L', O = S === 'L' ? 'R' : 'L', sg = S === 'L' ? 1 : -1;
+      T[K_HY] = -0.3 * (0.4 + k) - 0.05 * w; set('hips', 0.1, sg * (0.5 * k - 0.3 * w), 0); set('spine', 0.25 * k - 0.1 * w, sg * (-0.4 * k + 0.3 * w), 0); set('chest', 0.15 * k, sg * -0.5 * k, 0); set('neck', -0.2, 0, 0);
+      set('th' + S, -1.15 * (0.5 + k), 0, -sg * 0.3 * (0.5 + k)); set('sh' + S, 1.6 * (0.5 + k), 0, 0); set('ft' + S, -0.3, 0, 0); set('th' + O, 0.7 * (0.4 + k), 0, sg * 0.25); set('sh' + O, 0.15, 0, 0); set('ft' + O, -0.5, 0, 0);
+      set('ua' + S, lerp(-1.1, -1.55, k) + 0.8 * w, 0, -sg * 0.15); set('fa' + S, lerp(-1.9, -0.1, k), 0, 0); set('ua' + O, 0.5 * k - 0.3, 0, sg * 0.6); set('fa' + O, -1.0, 0, 0);
+    } else if (an === 'highkick') { // spinning high kick: hips whip around, leg whips overhead
+      guard(); const w = seg(u, 0, 0.3) * (1 - seg(u, 0.3, 0.45)), k = seg(u, 0.3, 0.45) * (1 - seg(u, 0.7, 1));
+      T[K_HY] = -0.1 + 0.08 * k; set('hips', -0.1 * k, 1.9 * k - 0.9 * w, 0); set('spine', -0.55 * k + 0.2 * w, 0.7 * k, 0.15 * k); set('chest', -0.3 * k, 0.5 * k, 0); set('neck', 0.15 * k, 0, 0);
+      set('thR', lerp(0.3, -2.3, k) + 0.9 * w, 0, 0.2 * k); set('shR', lerp(0.5, 0.05, k) + 1.4 * w, 0, 0); set('ftR', 0.7 * k, 0, 0); set('thL', -0.35, 0, -0.1); set('shL', 0.5 + 0.5 * k, 0, 0);
+      set('uaL', -0.2, 0, -1.4 * k - 0.2 * w); set('uaR', -0.3, 0, 1.4 * k); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
     } else if (an === 'air') {
       const up = st.vy > 0.5; T[K_HY] = up ? 0.03 : -0.02; set('spine', 0.1, 0, 0); set('chest', 0.05, 0, 0); set('neck', -0.1, 0, 0);
       set('thL', up ? -1.15 : -0.5, 0, -0.15); set('shL', up ? 1.35 : 0.5, 0, 0); set('ftL', -0.3, 0, 0); set('thR', up ? 0.15 : 0.3, 0, 0.15); set('shR', up ? 0.7 : 0.4, 0, 0); set('ftR', -0.3, 0, 0);
@@ -424,9 +580,10 @@ class Avatar {
       const cl = Math.sin(t * 6) * 0.25 * (st.climb || 0), sw = Math.sin(t * 2.2); T[K_HY] = -0.1; set('spine', -0.1, 0, 0.05 * sw); set('neck', 0.3, 0, 0);
       set('uaL', -2.8 + cl, 0, -0.35); set('uaR', -2.8 - cl, 0, 0.35); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
       set('thL', -0.9 - cl + 0.22 * sw, 0, -0.2); set('shL', 1.5, 0, 0); set('thR', -0.6 + cl - 0.22 * sw, 0, 0.2); set('shR', 1.2, 0, 0); set('ftL', -0.4, 0, 0); set('ftR', -0.4, 0, 0);
-    } else if (an === 'mantle') {
-      T[K_HY] = -0.25; set('spine', 0.7, 0, 0); set('neck', -0.4, 0, 0); set('uaL', -0.5, 0, -0.2); set('uaR', -0.5, 0, 0.2); set('faL', -1.0, 0, 0); set('faR', -1.0, 0, 0);
-      set('thL', -1.3, 0, -0.1); set('shL', 1.6, 0, 0); set('thR', -0.4, 0, 0.1); set('shR', 0.9, 0, 0);
+    } else if (an === 'mantle') { // vault: planted hand, hips thrown high, legs swing over to the side
+      const sw = Math.sin(t * 7) * 0.1; T[K_HY] = -0.05; set('hips', 0.15, 0, 0.35); set('spine', 0.9, 0, -0.25); set('chest', 0.3, 0.3, -0.2); set('neck', -0.7, 0, 0);
+      set('uaL', -2.4, 0, -0.25); set('faL', -0.2, 0, 0); set('uaR', -1.7 + sw, 0, 0.6); set('faR', -0.4, 0, 0);
+      set('thL', -1.5, 0, -0.45); set('shL', 1.7, 0, 0); set('ftL', -0.3, 0, 0); set('thR', -0.6, 0, 0.8); set('shR', 0.6, 0, 0); set('ftR', 0.3, 0, 0);
     } else if (an === 'surf') {
       T[K_HY] = -0.28; set('hips', 0.05, 0.5, 0); set('spine', 0.2, -0.4, 0); set('chest', 0.1, -0.3, 0);
       set('uaL', -0.6, 0, -1.1); set('uaR', -0.3, 0, 1.2); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
@@ -450,17 +607,17 @@ class Avatar {
       T[K_HY] = -0.35 * (1 - u); set('spine', 0.5 * (1 - u), 0, 0); set('uaL', -0.5, 0, -0.5); set('uaR', -0.5, 0, 0.5); set('thL', -1.2 * (1 - u), 0, -0.2); set('shL', 1.6 * (1 - u), 0, 0); set('thR', -0.4 * (1 - u), 0, 0.2); set('shR', 1.0 * (1 - u), 0, 0);
     } else if (st.combat) guard(); else relaxed();
     // momentum: the body leans into acceleration and banks into turns (spring-smoothed, so it feels weighty and loose)
-    if (an === 'run' || an === 'guard' || an === 'air' || an === 'glide' || an === 'surf') { const ln = clamp(st.lean || 0, -0.5, 0.6), bk = clamp(st.bank || 0, -0.5, 0.5); add('spine', ln * 0.55, 0, -bk * 0.5); add('chest', ln * 0.3, 0, -bk * 0.3); add('hips', 0, 0, bk * 0.25); add('neck', -ln * 0.3, 0, bk * 0.2); }
+    if (an === 'run' || an === 'guard' || an === 'air' || an === 'glide' || an === 'surf') { const ln = clamp((st.lean || 0) * TUNE.lean, -0.6, 0.7), bk = clamp((st.bank || 0) * TUNE.lean, -0.6, 0.6); add('spine', ln * 0.55, 0, -bk * 0.5); add('chest', ln * 0.3, 0, -bk * 0.3); add('hips', 0, 0, bk * 0.25); add('neck', -ln * 0.3, 0, bk * 0.2); }
   }
 
   update(dt, st) {
-    dt = Math.min(dt, 0.033); this.t += dt; if (st.anim === 'run') this.ph += dt * (4 + st.spd * 8.5);
+    dt = Math.min(dt, 0.033); this.t += dt; if (st.anim === 'run') this.ph += dt * (4 + st.spd * 8.5) * TUNE.stride;
     this.setPose(st);
-    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike'].indexOf(st.anim) >= 0;
-    const w = (st.anim === 'limp' ? 9 : fast ? 42 : 26) * this.stiff, z = st.anim === 'limp' ? 0.4 : fast ? 0.64 : 0.58;
+    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike', 'lunge', 'highkick', 'slide'].indexOf(st.anim) >= 0;
+    const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
-    for (let i = 0; i < NP; i++) { const a = w * w * (T[i] - S[i]) - 2 * z * w * V[i]; V[i] += a * dt; S[i] += V[i] * dt; }
+    for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * dt; S[i] += V[i] * dt; }
     for (const n of JN) { const i = IX[n]; this.J[n].rotation.set(S[i], S[i + 1], S[i + 2]); }
     this.J.hips.position.y = 0.94 + S[K_HY];
     if (this.flash > 0) this.flash -= dt;
@@ -468,15 +625,147 @@ class Avatar {
     this.tumble.rotation.set((st.tumX || 0) + (st.flipX || 0), 0, st.flipZ || 0); this.tumble.position.y = 0.95 - 0.73 * (st.lie || 0);
     // plant the feet: keep the lowest boot on the floor so legs never sink in (walking, standing, landing, crouching)
     const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX; this.body.position.y = -0.95 + this.pin;
-    if (pinOk) { const a = this.wp('ftL'), b = this.wp('ftR'); let low = Math.min(a.y, b.y) - this.root.position.y; if (!isFinite(low)) low = 0.1; this.pin = clamp(this.pin + (0.1 - low), -0.4, 0.3); } else this.pin = damp(this.pin, 0, 10, dt);
+    if (pinOk) { const a = this.wp('ftL'), b = this.wp('ftR'); let low = Math.min(a.y, b.y) - this.root.position.y; if (!isFinite(low)) low = 0.085; this.pin = clamp(this.pin + (0.085 - low), -0.4, 0.3); } else this.pin = damp(this.pin, 0, 10, dt);
     this.body.position.y = -0.95 + this.pin;
     this.blob.visible = (st.lie || 0) < 0.5 && !st.flipX && !st.flipZ; this.root.updateMatrixWorld(true);
+    if (dt > 0) this.clothStep(dt);
+  }
+}
+/* ============ REMY: a real Mixamo character, driven by the procedural rig (retargeted) and by real Mixamo clips ============
+   The old procedural body still runs invisibly underneath: its joints give us the pose for every move in the game.
+   Each frame its joint directions are copied onto Remy's bones (direction retargeting for the limbs, delta rotations for the spine),
+   then any real Mixamo clip that exists for the current move (REMY_MAP) is blended over the top.
+   Assets live in assets/remy (made from the user's Mixamo FBX files by fbxtool). If they fail to load the game falls back to the old body. */
+const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
+const REMY_BASE = 'assets/remy/';
+const REMY_CLIPS = ['roll', 'swing', 'jumpdown'];
+/* which game move plays which real clip (extend this table as more Mixamo clips are added) */
+const REMY_MAP = { dash: 'roll', sweep: 'swing', crouch: 'jumpdown' };
+function loadRemy() {
+  const jf = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
+  return Promise.all([jf(REMY_BASE + 'remy.json'), fetch(REMY_BASE + 'remy.bin').then((r) => { if (!r.ok) throw new Error('remy.bin'); return r.arrayBuffer(); })]).then(([d, b]) => {
+    REMY.data = d; REMY.bin = b; const tl = new THREE.TextureLoader();
+    const jobs = d.meshes.filter((m) => m.tex).map((m) => new Promise((res) => tl.load(REMY_BASE + m.tex, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; REMY.tex[m.name] = t; res(); }, undefined, () => res())));
+    const cj = REMY_CLIPS.map((n) => jf(REMY_BASE + 'clips/' + n + '.json').then((c) => { REMY.clips[n] = c; }).catch(() => {}));
+    return Promise.all(jobs.concat(cj));
+  }).then(() => { REMY.ok = true; }).catch((e) => { console.warn('Remy not loaded, using the built-in body', e); REMY.ok = false; });
+}
+function makeAvatar(look) { if (REMY.ok) { try { return new RemyAvatar(look); } catch (e) { console.error(e); } } return new Avatar(look); }
+
+const _rq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Quaternion()), _rv = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), _rDown = new THREE.Vector3(0, -1, 0);
+class RemyAvatar {
+  constructor(look) {
+    this.look = look; this.root = new THREE.Group(); this.proc = new Avatar(look); this.flash = 0; this.snap = false; this.mats = [];
+    const D = REMY.data, bin = REMY.bin, nb = D.bones.length; this.nb = nb;
+    // skeleton
+    this.bones = D.bones.map((b) => { const o = new THREE.Bone(); o.name = b.n; o.position.set(b.t[0], b.t[1], b.t[2]); o.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]); return o; });
+    D.bones.forEach((b, i) => { if (b.p >= 0) this.bones[b.p].add(this.bones[i]); else this.root.add(this.bones[i]); });
+    this.root.updateMatrixWorld(true);
+    const inv = D.inv.map((a) => new THREE.Matrix4().fromArray(a)); this.skel = new THREE.Skeleton(this.bones, inv);
+    this.ix = {}; D.bones.forEach((b, i) => { this.ix[b.n] = i; });
+    // bind data (root space)
+    this.QB = []; this.PB = []; this.LQ = D.bones.map((b) => new THREE.Quaternion(b.q[0], b.q[1], b.q[2], b.q[3]));
+    for (let i = 0; i < nb; i++) { const m = inv[i].clone().invert(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3(); m.decompose(p, q, s); this.PB.push(p); this.QB.push(q); }
+    this.W = D.bones.map(() => new THREE.Quaternion()); this.set = new Uint8Array(nb); this.RL = D.bones.map(() => new THREE.Quaternion());
+    // proc side L sits at -x; Remy's Left bones may be on either side
+    this.sideOf = { L: this.PB[this.ix.LeftUpLeg].x < 0 ? 'Left' : 'Right', R: this.PB[this.ix.LeftUpLeg].x < 0 ? 'Right' : 'Left' };
+    const dir = (a, b) => this.PB[this.ix[b]].clone().sub(this.PB[this.ix[a]]).normalize(); this.dB = {};
+    for (const r of ['Left', 'Right']) { this.dB[r + 'Arm'] = dir(r + 'Arm', r + 'ForeArm'); this.dB[r + 'ForeArm'] = dir(r + 'ForeArm', r + 'Hand'); this.dB[r + 'UpLeg'] = dir(r + 'UpLeg', r + 'Leg'); this.dB[r + 'Leg'] = dir(r + 'Leg', r + 'Foot'); }
+    this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
+    // fists: curl every finger toward the palm (palms face down in the T-pose)
+    this.curl = D.bones.map(() => new THREE.Quaternion());
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [0.55, 0.5, 0.4] };
+    for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
+      const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
+      const i = this.ix[n], d = dir(n, nx), ax = new THREE.Vector3().crossVectors(d, _rDown).normalize().applyQuaternion(this.QB[i].clone().invert());
+      this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
+    }
+    // meshes
+    const tintOf = (name) => {
+      const c = new THREE.Color(0xffffff);
+      if (name === 'Tops') { if (look.bare) { c.set(look.skin).multiplyScalar(1.05); } else c.set(look.shirt || look.pants).multiplyScalar(1.7); } else if (name === 'Bottoms') c.set(look.pants).multiplyScalar(1.7); else if (name === 'Shoes') { if (look.bare) c.set(look.skin).multiplyScalar(1.05); else c.set(look.boot || '#222222').multiplyScalar(1.7); }
+      else if (name === 'Body' && D.meanSkin) { const mn = new THREE.Color().setRGB(D.meanSkin[0], D.meanSkin[1], D.meanSkin[2], THREE.SRGBColorSpace), sk = new THREE.Color(look.skin); c.setRGB(clamp(sk.r / mn.r, 0.35, 2.2), clamp(sk.g / mn.g, 0.35, 2.2), clamp(sk.b / mn.b, 0.35, 2.2)); }
+      else if (name === 'Eyelashes') c.set(0x080605);
+      return c;
+    };
+    const outM = new THREE.MeshBasicMaterial({ color: 0x140e0a, side: THREE.BackSide });
+    this.meshes = [];
+    for (const m of D.meshes) {
+      const g = new THREE.BufferGeometry(), n = m.n, sw8 = new Uint8Array(bin, m.sw, n * 4), si8 = new Uint8Array(bin, m.si, n * 4), swf = new Float32Array(n * 4), si16 = new Uint16Array(n * 4);
+      for (let k = 0; k < n * 4; k++) { swf[k] = sw8[k] / 255; si16[k] = si8[k]; }
+      const pos = new Float32Array(bin, m.pos, n * 3);
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(bin, m.nrm, n * 3), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(bin, m.uv, n * 2), 2));
+      g.setAttribute('skinIndex', new THREE.BufferAttribute(si16, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(swf, 4)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, m.idx, m.ni), 1));
+      const opt = { color: tintOf(m.name), gradientMap: gradTex(), emissive: new THREE.Color(0x000000) }; if (REMY.tex[m.name] && !(look.bare && (m.name === 'Tops' || m.name === 'Shoes'))) opt.map = REMY.tex[m.name];
+      if (m.name === 'Hair') { opt.alphaTest = 0.4; opt.side = THREE.DoubleSide; }
+      const mat = new THREE.MeshToonMaterial(opt); this.mats.push(mat);
+      const sm = new THREE.SkinnedMesh(g, mat); sm.frustumCulled = false; sm.castShadow = true; sm.name = m.name; this.root.add(sm); sm.bind(this.skel, new THREE.Matrix4()); this.meshes.push(sm);
+      if (!/Hair|Eyes|Eyelashes/.test(m.name)) {
+        const og = g.clone(), po = new Float32Array(pos.length), nr = g.attributes.normal.array; for (let k = 0; k < pos.length; k++) po[k] = pos[k] + nr[k] * 0.0065; og.setAttribute('position', new THREE.BufferAttribute(po, 3));
+        const o = new THREE.SkinnedMesh(og, outM); o.frustumCulled = false; this.root.add(o); o.bind(this.skel, new THREE.Matrix4()); o.userData.of = sm; this.meshes.push(o);
+      }
+    }
+    this.cn = null; this.ct = 0; this.bw = 0; this.pin = 0; this.lowAvg = 0;
+    const blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; this.root.add(blob); this.blob = blob;
+  }
+  /* world position of a game joint name (hL, hR, ftL, ftR, head ...) */
+  wp(name) { const v = this.proc.wp(name); const o = new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(this.root.matrixWorld); return o; }
+  update(dt, st) {
+    const P = this.proc, J = P.J, ix = this.ix, W = this.W, QB = this.QB, set = this.set, nb = this.nb, D = REMY.data;
+    if (this.snap) { P.snap = true; this.snap = false; }
+    P.update(dt, st); set.fill(0);
+    const [t1, t2, dS, dC, dQ, rU, rF] = _rq, [v1, v2, v3, dU, dF] = _rv, put = (i, q) => { W[i].copy(q); set[i] = 1; };
+    // spine chain: world deltas of the procedural joints applied on top of Remy's bind orientation
+    J.hips.getWorldQuaternion(dQ); put(ix.Hips, t1.copy(dQ).multiply(QB[ix.Hips]));
+    J.spine.getWorldQuaternion(dS); J.chest.getWorldQuaternion(dC);
+    put(ix.Spine, t1.copy(dS).multiply(QB[ix.Spine]));
+    t2.copy(dS).invert().multiply(dC); t1.identity().slerp(t2, 0.5); t1.premultiply(dS); put(ix.Spine1, t1.multiply(QB[ix.Spine1]));
+    put(ix.Spine2, t1.copy(dC).multiply(QB[ix.Spine2]));
+    J.neck.getWorldQuaternion(dQ); put(ix.Neck, t1.copy(dQ).multiply(QB[ix.Neck])); J.head.getWorldQuaternion(dQ); put(ix.Head, t1.copy(dQ).multiply(QB[ix.Head]));
+    // limbs: aim each Remy bone along the direction of the matching procedural bone
+    for (const s of ['L', 'R']) {
+      const r = this.sideOf[s], aim = (bone, from, to, scale) => { J[from].getWorldPosition(v1); J[to].getWorldPosition(v2); dU.subVectors(v2, v1).normalize(); rU.setFromUnitVectors(this.dB[r + bone], dU); put(ix[r + bone], t1.copy(rU).multiply(QB[ix[r + bone]])); return rU; };
+      aim('Arm', 'ua' + s, 'fa' + s); const rf = aim('ForeArm', 'fa' + s, 'h' + s); put(ix[r + 'Hand'], t1.copy(rf).multiply(QB[ix[r + 'Hand']]));
+      aim('UpLeg', 'th' + s, 'sh' + s); aim('Leg', 'sh' + s, 'ft' + s);
+      J['ft' + s].getWorldQuaternion(dQ); put(ix[r + 'Foot'], t1.copy(dQ).multiply(QB[ix[r + 'Foot']]));
+    }
+    // world quats -> local quats (bones we did not drive keep their bind pose relative to their parent)
+    for (let i = 0; i < nb; i++) {
+      const p = D.bones[i].p;
+      if (!set[i]) { W[i].copy(p >= 0 ? W[p] : t1.identity()).multiply(t2.copy(this.LQ[i]).multiply(this.curl[i])); }
+      this.RL[i].copy(p >= 0 ? t1.copy(W[p]).invert() : t1.identity()).multiply(W[i]);
+    }
+    J.hips.getWorldPosition(v3); const hx = v3.x, hy = v3.y + this.hipOff, hz = v3.z;
+    // real clip override
+    const cname = REMY_MAP[st.anim], clip = cname && REMY.clips[cname];
+    if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 10); } else this.bw = Math.max(0, this.bw - dt * 8);
+    let hyC = hy;
+    if (this.bw > 0 && this.cn) {
+      const c = REMY.clips[this.cn], prog = st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
+      for (const bn in c.rot) {
+        const i = ix[bn], arr = c.rot[bn]; if (i == null) continue; t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
+        const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
+      }
+      const hp = c.pos.Hips; if (hp) hyC = lerp(hy, lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a), this.bw);
+    }
+    for (let i = 0; i < nb; i++) this.bones[i].quaternion.copy(this.RL[i]);
+    const hb = this.bones[ix.Hips]; hb.position.set(hx, hyC, hz);
+    // plant the feet: lowest sole on the floor while grounded
+    const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX;
+    this.root.updateMatrixWorld(true);
+    if (pinOk) {
+      const rp = this.root.position.y, fl = this.bones[ix.LeftFoot].getWorldPosition(v1).y, fr = this.bones[ix.RightFoot].getWorldPosition(v2).y, tl = this.bones[ix.LeftToeBase].getWorldPosition(v3).y, tr = this.bones[ix.RightToeBase].getWorldPosition(dU).y;
+      const low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp; this.pin = clamp(-low, -0.5, 0.5);
+    } else this.pin = damp(this.pin, 0, 10, dt);
+    hb.position.y = hyC + this.pin; this.root.updateMatrixWorld(true);
+    if (this.flash > 0) this.flash -= dt; const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
+    this.blob.visible = (st.lie || 0) < 0.5 && !st.flipX && !st.flipZ;
   }
 }
 /* ============ fx: soft volumetric puffs (billboards), rock debris, rings ============
    No more cube sparkles: every particle is a lumpy cloud sprite that grows, shifts colour along a ramp and fades. */
 const FXK = {
-  fire:  { ramp: ['#fff2b8', '#ff9a1c', '#8a1e10'], s0: 0.5, s1: 1.7, op: 0.85, g: -2.6, life: 0.6, drag: 0.92, add: true, vary: 0.55 },
+  fire:  { ramp: ['#fff2a0', '#ffcf3a', '#ff8a2a', '#d8472a'], s0: 1.0, s1: 2.3, op: 0.96, g: -1.4, life: 0.8, drag: 0.9, vary: 0.7 },
   spark: { ramp: ['#ffffff', '#bfe4ff', '#5a9cff'], s0: 0.22, s1: 0.05, op: 1, g: 4, life: 0.28, drag: 0.9, add: true },
   ice:   { ramp: ['#ffffff', '#d4f3ff', '#86cdf0'], s0: 0.35, s1: 0.9, op: 0.8, g: 1.5, life: 0.7, drag: 0.93, vary: 0.4 },
   ember: { ramp: ['#fffbe0', '#ffcf4a', '#ff7a1f'], s0: 0.14, s1: 0.04, op: 1, g: -1, life: 0.5, drag: 0.97 },
@@ -623,7 +912,7 @@ function fxTrail(el, h, s) {
 /* element impact / burst helper (size is a multiplier, ~1) */
 function fxEl(el, x, y, z, n, spd, size) {
   size = size || 1; spd = spd || 4;
-  if (el === 'fire') { FX.emit(x, y, z, n * 2, { kind: 'fire', spd: spd * 0.45, dy: 1.6, size, jit: 0.35 }); FX.emit(x, y, z, Math.ceil(n * 0.5), { kind: 'ember', spd, dy: 2.5, size }); FX.emit(x, y + 0.3, z, Math.ceil(n * 0.35), { kind: 'smoke', spd: spd * 0.25, dy: 1.5, size, jit: 0.4 }); FX.light(x, y, z, '#ff9a3a', 3.5, 0.3); }
+  if (el === 'fire') { FX.emit(x, y, z, n * 2, { kind: 'fire', spd: spd * 0.45, dy: 1.6, size: size * 1.35, jit: 0.45 }); FX.emit(x, y, z, Math.ceil(n * 0.3), { kind: 'ember', spd: spd * 0.6, dy: 1.2, size: size * 0.5, jit: 0.6 }); FX.emit(x, y, z, Math.ceil(n * 0.5), { kind: 'ember', spd, dy: 2.5, size }); FX.emit(x, y + 0.3, z, Math.ceil(n * 0.35), { kind: 'smoke', spd: spd * 0.25, dy: 1.5, size, jit: 0.4 }); FX.light(x, y, z, '#ff9a3a', 3.5, 0.3); }
   else if (el === 'ice') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'ice', spd: spd * 0.5, dy: 1.5, size, jit: 0.25 }); FX.chunks(x, y, z, Math.ceil(n * 0.5), spd, '#cfeeff'); }
   else if (el === 'earth') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'dust', spd: spd * 0.45, dy: 1.2, size, jit: 0.25 }); FX.chunks(x, y, z, Math.ceil(n * 0.4), spd * 1.1); }
   else if (el === 'water') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'water', spd: spd * 0.5, dy: 1.8, size, jit: 0.25 }); FX.emit(x, y, z, n, { kind: 'drop', spd: spd * 1.3, dy: 3, size }); }
@@ -929,7 +1218,7 @@ const CAST = {
 
 /* ---------- the fighter ---------- */
 class Fighter {
-  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
+  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
       cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
@@ -1151,16 +1440,19 @@ class Fighter {
     else if (this.stunT > 0) anim = 'hit';
     else if (this.mantle) anim = 'mantle';
     else if (this.cling) anim = 'cling';
-    else if (a && a.type === 'atk') { anim = 'punch'; i = a.i; u = a.t / a.dur; }
+    else if (a && a.type === 'atk') { anim = a.i < 2 ? 'lunge' : a.i === 2 ? 'highkick' : 'punch'; i = a.i; u = a.t / a.dur; }
     else if (a && a.type === 'cast') { anim = a.def.anim; u = a.t / a.dur; i = a.i || 0; }
-    else if (a && a.type === 'dash') anim = 'dash';
+    else if (a && a.type === 'dash') anim = this.grounded ? 'slide' : 'dash';
     else if (a && a.type === 'jet') anim = 'jet';
     else if (a && a.type === 'ride') anim = 'surf';
     else if (this.glideT > 0 && !this.grounded) anim = 'glide';
     else if (!this.grounded) anim = 'air';
     else if (this.onStrip && this.onStrip.owner === this && Math.hypot(this.vx, this.vz) > 4) anim = 'surf';
+    else if (this.landT > 0) { anim = 'crouch'; u = 1 - this.landT / 0.3; }
     else if (Math.hypot(this.vx, this.vz) > 0.8) anim = 'run';
+    if (this.landT > 0) this.landT -= dt; if (this.grounded && !this.wasG && this.pvy < -7) this.landT = 0.3; this.wasG = this.grounded; this.pvy = this.vy;
     let flipX = 0;
+    if (a && a.type === 'jet') { this.jetSpin = (this.jetSpin || 0) + dt * 9; flipX = -this.jetSpin; } else this.jetSpin = 0;
     if (this.flip) {
       const F = this.flip; if (this.grounded || this.cling || this.mantle || this.rag.on || this.ko || this.stunT > 0) { F.a = Math.min(TAU, F.a + F.rate * (this.grounded ? 3 : 1) * dt); if (F.a >= TAU - 0.05 || this.cling || this.rag.on || this.ko) this.flip = null; } else F.a = Math.min(TAU, F.a + F.rate * dt);
       if (this.flip) { flipX = F.dir * F.a; if (anim === 'air' || anim === 'glide') { anim = 'flip'; u = F.a / TAU; } if (F.a >= TAU) this.flip = null; }
@@ -1253,7 +1545,7 @@ function updateMatch(dt) {
   }
 }
 /* ============ input (keyboard + mouse look, touch) and the third-person over-the-shoulder camera ============ */
-const CAM = { yaw: Math.PI / 2, pitch: 0.18, dist: 4.3, sh: 0.75, x: 0, y: 3, z: 0, snap: true, fov: 62 };
+const CAM = { yaw: Math.PI / 2, pitch: 0.2, dist: 5.0, sh: 0.9, x: 0, y: 3, z: 0, snap: true, fov: 62 };
 const camFwd = () => { const cp = Math.cos(CAM.pitch); return V3(Math.sin(CAM.yaw) * cp, Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp); };
 
 const IN = {
@@ -1354,7 +1646,7 @@ const UI = {
     $('btnPause').onclick = () => this.setPause(!G.paused); $('resume').onclick = () => { this.setPause(false); IN.lock(); }; $('quit').onclick = () => this.toMenu();
     $('again').onclick = () => this.start(); $('tomenu').onclick = () => this.toMenu();
     if (TOUCH) document.body.classList.add('touch');
-    this.refresh();
+    this.initTune(); this.refresh();
   },
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
@@ -1368,10 +1660,22 @@ const UI = {
   levelUp(l) { this.banner('LEVEL ' + l, 1.4); Net.toast('LEVEL ' + l + ' · ' + Prog.unlocks(l)); Snd.play('win'); },
   buildPreview() {
     if (this.preview && this.prevEl === G.element) return; if (this.preview) W.scene.remove(this.preview.root);
-    this.preview = new Avatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
+    this.preview = makeAvatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
+  },
+  tuneOpen: false, tsp: 0,
+  initTune() {
+    const box = $('tuneList'); box.innerHTML = TUNE_DEF.map((d) => `<label>${d[1]}<b id="tv_${d[0]}">${(+TUNE[d[0]]).toFixed(2)}</b><input type="range" min="${d[2]}" max="${d[3]}" step="0.01" value="${TUNE[d[0]]}" data-k="${d[0]}"></label>`).join('');
+    box.oninput = (e) => { const k = e.target.dataset.k; if (!k) return; TUNE[k] = +e.target.value; $('tv_' + k).textContent = (+e.target.value).toFixed(2); try { localStorage.setItem('stonefire.tune', JSON.stringify(TUNE)); } catch (er) { /* ignore */ } };
+    const open = () => { this.tuneOpen = true; $('tune').classList.add('show'); this.buildPreview(); };
+    $('btnTune').onclick = open; $('tuneClose').onclick = () => { this.tuneOpen = false; $('tune').classList.remove('show'); };
+    $('tuneReset').onclick = () => { TUNE_DEF.forEach((d) => { TUNE[d[0]] = d[4]; }); try { localStorage.removeItem('stonefire.tune'); } catch (er) { /* ignore */ } this.initTune(); };
+    $('tuneCopy').onclick = () => { const t = JSON.stringify(TUNE); $('tuneOut').value = t; try { navigator.clipboard.writeText(t); } catch (er) { /* ignore */ } $('tuneOut').select(); };
   },
   menuFrame(dt) {
-    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0, combat: true, stance: Prog.stance, grounded: true }); }
+    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; if (this.tuneOpen) { // jog / stop cycle so the swing, lean and cloth follow-through can be judged
+        const want = Math.sin(G.t * 1.1) > -0.2 ? 1 : 0, prev = this.tsp; this.tsp = damp(this.tsp, want, 3.5, dt); const acc = (this.tsp - prev) / Math.max(dt, 1e-3); this.preview.root.rotation.y = 0.5;
+        this.preview.update(dt, { anim: this.tsp > 0.12 ? 'run' : 'guard', spd: this.tsp, vy: 0, combat: this.tsp < 0.12, stance: Prog.stance, grounded: true, lean: clamp(acc * 0.12, -0.5, 0.6), bank: Math.sin(G.t * 0.9) * 0.25 * this.tsp });
+      } else this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0, combat: true, stance: Prog.stance, grounded: true }); }
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
@@ -1659,4 +1963,4 @@ function boot() {
     console.error(err);
   }
 }
-boot();
+loadRemy().then(boot, boot);
