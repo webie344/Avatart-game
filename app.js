@@ -475,8 +475,8 @@ class Avatar {
       const A = st.spd > 0.05 ? clamp(Math.pow(st.spd, 0.75) * 1.0 + 0.1, 0, 1.2) : 0, p = this.ph, s = Math.sin(p), c = Math.cos(p), ln = 0.5 * A;
       T[K_HY] = -0.1 - 0.16 * A * Math.abs(c) * TUNE.bob;
       set('hips', 0.1 * A, 0.42 * s * A, 0.16 * s * A); set('spine', ln * 0.65, -0.28 * s * A, -0.08 * s * A); set('chest', ln * 0.45, -0.5 * s * A, 0.06 * s * A); set('neck', -ln * 0.7, 0.3 * s * A, 0); set('head', 0, 0.08 * s * A, 0);
-      set('thL', -s * 0.95 * A - 0.1 * A, 0, -0.1); set('thR', s * 0.95 * A - 0.1 * A, 0, 0.1);
-      set('shL', Math.max(0, 0.1 + A * (0.35 + 0.95 * Math.sin(p + 1.1))), 0, 0); set('shR', Math.max(0, 0.1 + A * (0.35 + 0.95 * Math.sin(p + 1.1 + Math.PI))), 0, 0);
+      set('thL', -s * 1.8 * A - 0.14 * A, 0, -0.1); set('thR', s * 1.8 * A - 0.14 * A, 0, 0.1);
+      set('shL', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1))), 0, 0); set('shR', Math.max(0, 0.1 + A * (0.5 + 1.45 * Math.sin(p + 1.1 + Math.PI))), 0, 0);
       set('ftL', -(T[IX.thL] + T[IX.shL]) * 0.6, 0, 0); set('ftR', -(T[IX.thR] + T[IX.shR]) * 0.6, 0, 0);
       set('uaL', s * 1.6 * A - 0.15, 0, -0.3); set('uaR', -s * 1.6 * A - 0.15, 0, 0.3); set('faL', -1.2 - 0.6 * s * A, 0, 0); set('faR', -1.2 + 0.6 * s * A, 0, 0);
     } else if (an === 'crouch') { // landing / low ready: very wide, hips almost on heels, fingertips toward the floor
@@ -617,10 +617,7 @@ class Avatar {
     const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
-    /* the springs are stiff, so integrate in small fixed steps (one big step at 30 fps blew up to NaN and made the body vanish) */
-    const sdt = Math.min(dt, 0.05), ns = Math.max(1, Math.ceil(sdt / 0.005)), h = sdt / ns;
-    for (let k = 0; k < ns; k++) for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * h; S[i] += V[i] * h; }
-    for (let i = 0; i < NP; i++) if (!isFinite(S[i]) || !isFinite(V[i])) { S[i] = T[i] || 0; V[i] = 0; }
+    for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * dt; S[i] += V[i] * dt; }
     for (const n of JN) { const i = IX[n]; this.J[n].rotation.set(S[i], S[i + 1], S[i + 2]); }
     this.J.hips.position.y = 0.94 + S[K_HY];
     if (this.flash > 0) this.flash -= dt;
@@ -639,11 +636,13 @@ class Avatar {
    Each frame its joint directions are copied onto Remy's bones (direction retargeting for the limbs, delta rotations for the spine),
    then any real Mixamo clip that exists for the current move (REMY_MAP) is blended over the top.
    Assets live in assets/remy (made from the user's Mixamo FBX files by fbxtool). If they fail to load the game falls back to the old body. */
-const REMY = { thumbY: [-0.9, -0.3, -0.2], thumbC: [-0.5, -0.5, -0.4], data: null, bin: null, clips: {}, tex: {}, ok: false };
+const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
 const REMY_BASE = 'assets/remy/';
-const REMY_CLIPS = ['roll', 'swing', 'jumpdown'];
+const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward'];
 /* which game move plays which real clip (extend this table as more Mixamo clips are added) */
-const REMY_MAP = { dash: 'roll', sweep: 'swing', crouch: 'jumpdown' };
+const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'] };
+const REMY_LOOP = { run: 1 }, REMY_NOY = { runjump: 1 }; // run follows the stride phase; the jump clip must not drive hip height (physics does)
+function remyClipFor(st) { let c = REMY_MAP[st.anim]; if (Array.isArray(c)) c = c[st.i | 0] || c[0]; return c; }
 function loadRemy() {
   const jf = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
   return Promise.all([jf(REMY_BASE + 'remy.json'), fetch(REMY_BASE + 'remy.bin').then((r) => { if (!r.ok) throw new Error('remy.bin'); return r.arrayBuffer(); })]).then(([d, b]) => {
@@ -677,15 +676,15 @@ class RemyAvatar {
     this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
     // fists: curl every finger toward the palm (palms face down in the T-pose)
     this.curl = D.bones.map(() => new THREE.Quaternion());
-    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [0.55, 0.5, 0.4] };
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [1.0, 1.0, 0.8] };
     for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
       const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
-      const i = this.ix[n], d = dir(n, nx), inv = this.QB[i].clone().invert(), ax = new THREE.Vector3().crossVectors(d, _rDown).normalize().applyQuaternion(inv);
+      const i = this.ix[n], d = dir(n, nx);
+      // fingers curl straight down into the palm; the thumb folds ACROSS the palm toward the pinky side (down + pinky direction)
+      let tgt = _rDown;
+      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(_rDown, 0.55).addScaledVector(pk, 0.85).normalize(); }
+      const ax = new THREE.Vector3().crossVectors(d, tgt).normalize().applyQuaternion(this.QB[i].clone().invert());
       this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
-      if (f === 'Thumb') { // fold the thumb across the palm: swing it sideways about the vertical axis, plus a little curl
-        const sgn = this.PB[this.ix[r + 'Arm']].x > 0 ? 1 : -1, ya = new THREE.Vector3(0, 1, 0).applyQuaternion(inv);
-        this.curl[i].setFromAxisAngle(ya, sgn * REMY.thumbY[k - 1]).multiply(_rq[9].setFromAxisAngle(ax, REMY.thumbC[k - 1]));
-      }
     }
     // meshes
     const tintOf = (name) => {
@@ -712,8 +711,24 @@ class RemyAvatar {
         const o = new THREE.SkinnedMesh(og, outM); o.frustumCulled = false; this.root.add(o); o.bind(this.skel, new THREE.Matrix4()); o.userData.of = sm; this.meshes.push(o);
       }
     }
-    for (const r of ['Left', 'Right']) { const tb = this.bones[this.ix[r + 'HandThumb1']]; if (tb) tb.scale.set(0.8, 0.8, 0.8); }
     this.cn = null; this.ct = 0; this.bw = 0; this.pin = 0; this.lowAvg = 0;
+    // sole probes: heel / ball / toe-tip points taken from the real shoe mesh (stored in bone space), so the foot pin uses the true bottom of the shoe
+    this.soles = [];
+    { const sh = D.meshes.find((m) => m.name === 'Shoes');
+      if (sh) {
+        const n = sh.n, sp = new Float32Array(bin, sh.pos, n * 3), sw = new Uint8Array(bin, sh.sw, n * 4), si = new Uint8Array(bin, sh.si, n * 4); let minY = 1e9;
+        for (let k = 0; k < n; k++) minY = Math.min(minY, sp[k * 3 + 1]);
+        for (const side of [1, -1]) {
+          const sole = []; let hz = 1e9, tz = -1e9;
+          for (let k = 0; k < n; k++) if (sp[k * 3 + 1] < minY + 0.02 && sp[k * 3] * side > 0) { sole.push(k); hz = Math.min(hz, sp[k * 3 + 2]); tz = Math.max(tz, sp[k * 3 + 2]); }
+          if (!sole.length) continue;
+          const near = (zt) => { let b = sole[0]; for (const k of sole) if (Math.abs(sp[k * 3 + 2] - zt) < Math.abs(sp[b * 3 + 2] - zt)) b = k; return b; };
+          for (const k of [near(hz), near(hz + (tz - hz) * 0.7), near(tz)]) {
+            let bi = si[k * 4], bw = sw[k * 4]; for (let j = 1; j < 4; j++) if (sw[k * 4 + j] > bw) { bw = sw[k * 4 + j]; bi = si[k * 4 + j]; }
+            this.soles.push({ bi, lp: new THREE.Vector3(sp[k * 3], sp[k * 3 + 1], sp[k * 3 + 2]).applyMatrix4(inv[bi]), y0: sp[k * 3 + 1] });
+          }
+        }
+      } }
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; this.root.add(blob); this.blob = blob;
   }
   /* world position of a game joint name (hL, hR, ftL, ftR, head ...) */
@@ -745,25 +760,28 @@ class RemyAvatar {
     }
     J.hips.getWorldPosition(v3); const hx = v3.x, hy = v3.y + this.hipOff, hz = v3.z;
     // real clip override
-    const cname = REMY_MAP[st.anim], clip = cname && REMY.clips[cname];
-    if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 10); } else this.bw = Math.max(0, this.bw - dt * 8);
+    const cname = remyClipFor(st), clip = cname && REMY.clips[cname];
+    if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 14); } else this.bw = Math.max(0, this.bw - dt * 8);
     let hyC = hy;
     if (this.bw > 0 && this.cn) {
-      const c = REMY.clips[this.cn], prog = st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
+      const c = REMY.clips[this.cn], prog = REMY_LOOP[this.cn] ? ((P.ph / TAU) % 1 + 1) % 1 : this.cn === 'runjump' ? 0.5 : st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
       for (const bn in c.rot) {
         const i = ix[bn], arr = c.rot[bn]; if (i == null) continue; t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
         const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
       }
-      const hp = c.pos.Hips; if (hp) hyC = lerp(hy, lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a), this.bw);
+      // clip hip height is only a small offset on top of physics: the roll/landing clips start 1.9-2.3 m up or dip to 0.12 m, which threw the body out of view
+      const hp = REMY_NOY[this.cn] ? null : c.pos.Hips; if (hp) hyC = lerp(hy, hy + clamp(lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a) - 0.95, -0.5, 0.12), this.bw);
     }
-    for (let i = 0; i < nb; i++) { const q = this.RL[i]; if (!(isFinite(q.x + q.y + q.z + q.w))) q.copy(this.LQ[i]); this.bones[i].quaternion.copy(q); }
-    const hb = this.bones[ix.Hips]; hb.position.set(isFinite(hx) ? hx : 0, isFinite(hyC) ? hyC : 1, isFinite(hz) ? hz : 0); if (!isFinite(this.pin)) this.pin = 0;
+    for (let i = 0; i < nb; i++) { const q = this.RL[i]; if (!(q.x === q.x && q.y === q.y && q.z === q.z && q.w === q.w)) q.copy(this.LQ[i]); this.bones[i].quaternion.copy(q); }
+    const hb = this.bones[ix.Hips]; if (!isFinite(hx + hyC + hz)) { this.proc.snap = true; return; } hb.position.set(hx, hyC, hz);
     // plant the feet: lowest sole on the floor while grounded
     const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX;
     this.root.updateMatrixWorld(true);
     if (pinOk) {
       const rp = this.root.position.y, fl = this.bones[ix.LeftFoot].getWorldPosition(v1).y, fr = this.bones[ix.RightFoot].getWorldPosition(v2).y, tl = this.bones[ix.LeftToeBase].getWorldPosition(v3).y, tr = this.bones[ix.RightToeBase].getWorldPosition(dU).y;
-      const low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp; this.pin = clamp(-low, -0.5, 0.5);
+      let low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp;
+      if (this.soles.length) { low = 1e9; for (const so of this.soles) { v3.copy(so.lp).applyMatrix4(this.bones[so.bi].matrixWorld); low = Math.min(low, v3.y - so.y0); } low -= rp; }
+      this.pin = isFinite(low) ? clamp(-low, -0.5, 0.5) : 0;
     } else this.pin = damp(this.pin, 0, 10, dt);
     hb.position.y = hyC + this.pin; this.root.updateMatrixWorld(true);
     if (this.flash > 0) this.flash -= dt; const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
@@ -938,20 +956,12 @@ const GCONE = new THREE.ConeGeometry(1, 1, 6, 1);
 const ICEMAT = () => new THREE.MeshToonMaterial({ color: '#bfe9ff', gradientMap: gradTex(), emissive: new THREE.Color('#2a6a9a'), transparent: true, opacity: 0.88 });
 function addTemp(g) { W.scene.add(g); M.temp.push(g); return g; }
 function dropTemp(g) { W.scene.remove(g); const i = M.temp.indexOf(g); if (i >= 0) M.temp.splice(i, 1); }
-function makeVortex(r, h, levels, op) { // funnel of curling air streaks: helical ribbons that widen upward, spun by spinVortex
-  const g = new THREE.Group(), n = levels * 3 + 4, o = op || 0.3;
-  for (let i = 0; i < n; i++) {
-    const ph = (i / n) * Math.PI * 2, turns = 1.6 + (i % 3) * 0.45, wob = 0.78 + 0.3 * ((i * 7) % 5) / 4, pts = [];
-    for (let k = 0; k <= 28; k++) { const t = k / 28, rr = r * (0.18 + 0.82 * Math.pow(t, 0.85)) * wob, an = ph + t * turns * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(an) * rr, t * h, Math.sin(an) * rr)); }
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035 * r * (1 + (i % 3) * 0.5), 4, false),
-      new THREE.MeshBasicMaterial({ color: i % 4 === 0 ? '#cfe8ff' : '#ffffff', transparent: true, opacity: Math.min(0.9, o * 2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    g.add(m);
-  }
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.2, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: '#dfeeff', transparent: true, opacity: o * 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  core.position.y = h / 2; g.add(core);
+function makeVortex(r, h, levels, op) {
+  const g = new THREE.Group();
+  for (let i = 0; i < levels; i++) { const m = new THREE.Mesh(GV, AMAT(op || 0.28)), k = (i + 1) / levels, rr = r * (0.3 + 0.7 * k); m.rotation.x = Math.PI; m.scale.set(rr, h / levels * 1.15, rr); m.position.y = h * (i + 0.5) / levels; m.rotation.y = i * 0.7; g.add(m); }
   return g;
 }
-function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + (i % 5) * 1.6); }
+function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + i * 2.2); }
 
 /* ---------- world collision ---------- */
 function collide(f) {

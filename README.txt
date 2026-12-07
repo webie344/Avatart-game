@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.7 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.9.4 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -70,4 +70,16 @@ v0.9.0  REAL CHARACTER
 v0.9.1
 - Fixed: the giant yellow "moon" fireball (my opaque fire experiment) is reverted to the soft additive fire; hair darkened; camera a little closer (4.0).
 
-v0.9.2: C/F/R moved to a left column; run-cycle leg swing roughly halved; wind/tornado rebuilt as helical air streaks. Untested visually in a real browser.
+v0.9.2
+- Real Mixamo clips wired: Running (looped, locked to the stride phase), Leg_Sweep (RMB left/right sweeps and the high kick), Surprise_Uppercut and Zombie_Attack (the two lunge punches), Standing_Melee_Attack_Downward (slam powers), Running_Jump (held airborne pose; hip height still comes from game physics). Table: REMY_MAP in src/25-remy.js.
+- Possible cause of the avatar vanishing while moving: a bad (NaN) number in the retargeting making the skinned mesh disappear. Guards added (bad bone rotations fall back to bind pose, bad hip position resets the rig). NOT confirmed in a browser: if it still vanishes, tell me when (running, dashing, jumping?) and which device/browser.
+
+
+v0.9.3
+- Fixed: thumbs stuck out of the fists. The thumb now folds across the palm toward the pinky side (it used to curl straight down, hanging below the fist). Angles in FING in src/25-remy.js. Checked numerically on the skeleton, NOT seen in a browser: tell me if the thumb still looks wrong.
+
+v0.9.4
+- Fixed: avatar vanishing during roll/dash and landing crouch. The Mixamo clips store absolute hip heights (roll 0.12-2.3 m, landing 0.57-2.06 m); the game copied them, throwing the body out of view. Clip hip height is now a small clamped offset on top of physics (src/25-remy.js).
+- Fixed: legs sinking into the floor when running/walking. The foot pin used ankle/toe joints, so heels and toe tips dipped through. It now uses heel / ball / toe-tip points taken from the real shoe mesh.
+- Touch layout: Q, E, C, F, R moved to the top-left; right side keeps LMB, RMB, DASH, JUMP (style.css, bottom).
+- Not yet seen in a browser: report anything that still looks off. Water-slide vanishing is NOT confirmed fixed (surf is a procedural pose with no clip).
