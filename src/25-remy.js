@@ -43,10 +43,14 @@ class RemyAvatar {
     this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
     // fists: curl every finger toward the palm (palms face down in the T-pose)
     this.curl = D.bones.map(() => new THREE.Quaternion());
-    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [0.55, 0.5, 0.4] };
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [1.0, 1.0, 0.8] };
     for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
       const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
-      const i = this.ix[n], d = dir(n, nx), ax = new THREE.Vector3().crossVectors(d, _rDown).normalize().applyQuaternion(this.QB[i].clone().invert());
+      const i = this.ix[n], d = dir(n, nx);
+      // fingers curl straight down into the palm; the thumb folds ACROSS the palm toward the pinky side (down + pinky direction)
+      let tgt = _rDown;
+      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(_rDown, 0.55).addScaledVector(pk, 0.85).normalize(); }
+      const ax = new THREE.Vector3().crossVectors(d, tgt).normalize().applyQuaternion(this.QB[i].clone().invert());
       this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
     }
     // meshes
