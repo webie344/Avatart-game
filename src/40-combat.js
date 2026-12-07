@@ -298,7 +298,7 @@ const CAST = {
 
 /* ---------- the fighter ---------- */
 class Fighter {
-  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = new Avatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
+  constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
       cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
@@ -520,16 +520,19 @@ class Fighter {
     else if (this.stunT > 0) anim = 'hit';
     else if (this.mantle) anim = 'mantle';
     else if (this.cling) anim = 'cling';
-    else if (a && a.type === 'atk') { anim = 'punch'; i = a.i; u = a.t / a.dur; }
+    else if (a && a.type === 'atk') { anim = a.i < 2 ? 'lunge' : a.i === 2 ? 'highkick' : 'punch'; i = a.i; u = a.t / a.dur; }
     else if (a && a.type === 'cast') { anim = a.def.anim; u = a.t / a.dur; i = a.i || 0; }
-    else if (a && a.type === 'dash') anim = 'dash';
+    else if (a && a.type === 'dash') anim = this.grounded ? 'slide' : 'dash';
     else if (a && a.type === 'jet') anim = 'jet';
     else if (a && a.type === 'ride') anim = 'surf';
     else if (this.glideT > 0 && !this.grounded) anim = 'glide';
     else if (!this.grounded) anim = 'air';
     else if (this.onStrip && this.onStrip.owner === this && Math.hypot(this.vx, this.vz) > 4) anim = 'surf';
+    else if (this.landT > 0) { anim = 'crouch'; u = 1 - this.landT / 0.3; }
     else if (Math.hypot(this.vx, this.vz) > 0.8) anim = 'run';
+    if (this.landT > 0) this.landT -= dt; if (this.grounded && !this.wasG && this.pvy < -7) this.landT = 0.3; this.wasG = this.grounded; this.pvy = this.vy;
     let flipX = 0;
+    if (a && a.type === 'jet') { this.jetSpin = (this.jetSpin || 0) + dt * 9; flipX = -this.jetSpin; } else this.jetSpin = 0;
     if (this.flip) {
       const F = this.flip; if (this.grounded || this.cling || this.mantle || this.rag.on || this.ko || this.stunT > 0) { F.a = Math.min(TAU, F.a + F.rate * (this.grounded ? 3 : 1) * dt); if (F.a >= TAU - 0.05 || this.cling || this.rag.on || this.ko) this.flip = null; } else F.a = Math.min(TAU, F.a + F.rate * dt);
       if (this.flip) { flipX = F.dir * F.a; if (anim === 'air' || anim === 'glide') { anim = 'flip'; u = F.a / TAU; } if (F.a >= TAU) this.flip = null; }

@@ -1,5 +1,5 @@
 /* ============ input (keyboard + mouse look, touch) and the third-person over-the-shoulder camera ============ */
-const CAM = { yaw: Math.PI / 2, pitch: 0.18, dist: 4.3, sh: 0.75, x: 0, y: 3, z: 0, snap: true, fov: 62 };
+const CAM = { yaw: Math.PI / 2, pitch: 0.2, dist: 5.0, sh: 0.9, x: 0, y: 3, z: 0, snap: true, fov: 62 };
 const camFwd = () => { const cp = Math.cos(CAM.pitch); return V3(Math.sin(CAM.yaw) * cp, Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp); };
 
 const IN = {

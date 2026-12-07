@@ -18,4 +18,4 @@ function boot() {
     console.error(err);
   }
 }
-boot();
+loadRemy().then(boot, boot);

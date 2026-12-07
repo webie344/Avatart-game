@@ -1,7 +1,7 @@
 /* ============ fx: soft volumetric puffs (billboards), rock debris, rings ============
    No more cube sparkles: every particle is a lumpy cloud sprite that grows, shifts colour along a ramp and fades. */
 const FXK = {
-  fire:  { ramp: ['#fff2b8', '#ff9a1c', '#8a1e10'], s0: 0.5, s1: 1.7, op: 0.85, g: -2.6, life: 0.6, drag: 0.92, add: true, vary: 0.55 },
+  fire:  { ramp: ['#fff2a0', '#ffcf3a', '#ff8a2a', '#d8472a'], s0: 1.0, s1: 2.3, op: 0.96, g: -1.4, life: 0.8, drag: 0.9, vary: 0.7 },
   spark: { ramp: ['#ffffff', '#bfe4ff', '#5a9cff'], s0: 0.22, s1: 0.05, op: 1, g: 4, life: 0.28, drag: 0.9, add: true },
   ice:   { ramp: ['#ffffff', '#d4f3ff', '#86cdf0'], s0: 0.35, s1: 0.9, op: 0.8, g: 1.5, life: 0.7, drag: 0.93, vary: 0.4 },
   ember: { ramp: ['#fffbe0', '#ffcf4a', '#ff7a1f'], s0: 0.14, s1: 0.04, op: 1, g: -1, life: 0.5, drag: 0.97 },
@@ -148,7 +148,7 @@ function fxTrail(el, h, s) {
 /* element impact / burst helper (size is a multiplier, ~1) */
 function fxEl(el, x, y, z, n, spd, size) {
   size = size || 1; spd = spd || 4;
-  if (el === 'fire') { FX.emit(x, y, z, n * 2, { kind: 'fire', spd: spd * 0.45, dy: 1.6, size, jit: 0.35 }); FX.emit(x, y, z, Math.ceil(n * 0.5), { kind: 'ember', spd, dy: 2.5, size }); FX.emit(x, y + 0.3, z, Math.ceil(n * 0.35), { kind: 'smoke', spd: spd * 0.25, dy: 1.5, size, jit: 0.4 }); FX.light(x, y, z, '#ff9a3a', 3.5, 0.3); }
+  if (el === 'fire') { FX.emit(x, y, z, n * 2, { kind: 'fire', spd: spd * 0.45, dy: 1.6, size: size * 1.35, jit: 0.45 }); FX.emit(x, y, z, Math.ceil(n * 0.3), { kind: 'ember', spd: spd * 0.6, dy: 1.2, size: size * 0.5, jit: 0.6 }); FX.emit(x, y, z, Math.ceil(n * 0.5), { kind: 'ember', spd, dy: 2.5, size }); FX.emit(x, y + 0.3, z, Math.ceil(n * 0.35), { kind: 'smoke', spd: spd * 0.25, dy: 1.5, size, jit: 0.4 }); FX.light(x, y, z, '#ff9a3a', 3.5, 0.3); }
   else if (el === 'ice') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'ice', spd: spd * 0.5, dy: 1.5, size, jit: 0.25 }); FX.chunks(x, y, z, Math.ceil(n * 0.5), spd, '#cfeeff'); }
   else if (el === 'earth') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'dust', spd: spd * 0.45, dy: 1.2, size, jit: 0.25 }); FX.chunks(x, y, z, Math.ceil(n * 0.4), spd * 1.1); }
   else if (el === 'water') { FX.emit(x, y, z, Math.ceil(n * 0.7), { kind: 'water', spd: spd * 0.5, dy: 1.8, size, jit: 0.25 }); FX.emit(x, y, z, n, { kind: 'drop', spd: spd * 1.3, dy: 3, size }); }

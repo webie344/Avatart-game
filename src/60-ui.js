@@ -10,7 +10,7 @@ const UI = {
     $('btnPause').onclick = () => this.setPause(!G.paused); $('resume').onclick = () => { this.setPause(false); IN.lock(); }; $('quit').onclick = () => this.toMenu();
     $('again').onclick = () => this.start(); $('tomenu').onclick = () => this.toMenu();
     if (TOUCH) document.body.classList.add('touch');
-    this.refresh();
+    this.initTune(); this.refresh();
   },
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
@@ -24,10 +24,22 @@ const UI = {
   levelUp(l) { this.banner('LEVEL ' + l, 1.4); Net.toast('LEVEL ' + l + ' · ' + Prog.unlocks(l)); Snd.play('win'); },
   buildPreview() {
     if (this.preview && this.prevEl === G.element) return; if (this.preview) W.scene.remove(this.preview.root);
-    this.preview = new Avatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
+    this.preview = makeAvatar(LOOKS[G.element]); this.prevEl = G.element; this.preview.root.position.set(0, 0, 0); W.scene.add(this.preview.root);
+  },
+  tuneOpen: false, tsp: 0,
+  initTune() {
+    const box = $('tuneList'); box.innerHTML = TUNE_DEF.map((d) => `<label>${d[1]}<b id="tv_${d[0]}">${(+TUNE[d[0]]).toFixed(2)}</b><input type="range" min="${d[2]}" max="${d[3]}" step="0.01" value="${TUNE[d[0]]}" data-k="${d[0]}"></label>`).join('');
+    box.oninput = (e) => { const k = e.target.dataset.k; if (!k) return; TUNE[k] = +e.target.value; $('tv_' + k).textContent = (+e.target.value).toFixed(2); try { localStorage.setItem('stonefire.tune', JSON.stringify(TUNE)); } catch (er) { /* ignore */ } };
+    const open = () => { this.tuneOpen = true; $('tune').classList.add('show'); this.buildPreview(); };
+    $('btnTune').onclick = open; $('tuneClose').onclick = () => { this.tuneOpen = false; $('tune').classList.remove('show'); };
+    $('tuneReset').onclick = () => { TUNE_DEF.forEach((d) => { TUNE[d[0]] = d[4]; }); try { localStorage.removeItem('stonefire.tune'); } catch (er) { /* ignore */ } this.initTune(); };
+    $('tuneCopy').onclick = () => { const t = JSON.stringify(TUNE); $('tuneOut').value = t; try { navigator.clipboard.writeText(t); } catch (er) { /* ignore */ } $('tuneOut').select(); };
   },
   menuFrame(dt) {
-    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0, combat: true, stance: Prog.stance, grounded: true }); }
+    const t = G.t * 0.25; if (this.preview) { this.preview.root.rotation.y = Math.sin(G.t * 0.4) * 0.5 + 0.3; if (this.tuneOpen) { // jog / stop cycle so the swing, lean and cloth follow-through can be judged
+        const want = Math.sin(G.t * 1.1) > -0.2 ? 1 : 0, prev = this.tsp; this.tsp = damp(this.tsp, want, 3.5, dt); const acc = (this.tsp - prev) / Math.max(dt, 1e-3); this.preview.root.rotation.y = 0.5;
+        this.preview.update(dt, { anim: this.tsp > 0.12 ? 'run' : 'guard', spd: this.tsp, vy: 0, combat: this.tsp < 0.12, stance: Prog.stance, grounded: true, lean: clamp(acc * 0.12, -0.5, 0.6), bank: Math.sin(G.t * 0.9) * 0.25 * this.tsp });
+      } else this.preview.update(dt, { anim: 'guard', spd: 0, vy: 0, combat: true, stance: Prog.stance, grounded: true }); }
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
