@@ -118,3 +118,7 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
 #tune{position:fixed;top:0;right:0;bottom:0;width:min(300px,100vw);display:none;z-index:25;background:#14101aee;overflow-y:auto;touch-action:pan-y}#tune.show{display:block}
 .tbox{padding:14px}.tbox>b{letter-spacing:.14em}#tuneList label{display:block;font-size:11px;margin:10px 0 0;opacity:.9}#tuneList label b{float:right;color:#ffd24a}#tuneList input{width:100%;margin-top:4px}
 .trow{display:flex;gap:6px;margin:12px 0}.trow button{flex:1;padding:9px;border-radius:8px;background:#ffffff22;font-weight:800;font-size:11px}#tuneOut{width:100%;background:#0006;color:#fff;border:1px solid #fff3;border-radius:6px;font-size:11px}
+
+/* left-hand ability column (keeps the right thumb area uncrowded) */
+#abl{position:absolute;left:calc(16px + env(safe-area-inset-left));bottom:calc(150px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:24px}
+body.touch #abl{bottom:calc(190px + env(safe-area-inset-bottom))}

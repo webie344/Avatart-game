@@ -70,6 +70,4 @@ v0.9.0  REAL CHARACTER
 v0.9.1
 - Fixed: the giant yellow "moon" fireball (my opaque fire experiment) is reverted to the soft additive fire; hair darkened; camera a little closer (4.0).
 
-v0.9.2
-- Real Mixamo clips wired: Running (looped, locked to the stride phase), Leg_Sweep (RMB left/right sweeps and the high kick), Surprise_Uppercut and Zombie_Attack (the two lunge punches), Standing_Melee_Attack_Downward (slam powers), Running_Jump (held airborne pose; hip height still comes from game physics). Table: REMY_MAP in src/25-remy.js.
-- Possible cause of the avatar vanishing while moving: a bad (NaN) number in the retargeting making the skinned mesh disappear. Guards added (bad bone rotations fall back to bind pose, bad hip position resets the rig). NOT confirmed in a browser: if it still vanishes, tell me when (running, dashing, jumping?) and which device/browser.
+v0.9.2: C/F/R moved to a left column; run-cycle leg swing roughly halved; wind/tornado rebuilt as helical air streaks. Untested visually in a real browser.
