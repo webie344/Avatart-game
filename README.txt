@@ -90,3 +90,11 @@ v0.9.5  (checked by running the real avatar code headless + re-skinning the real
 - FIXED the "backwards" fingers / odd thumb: the hands had no wrist roll (palms faced the wrong way in guard/punch). Hand orientation now comes from the hidden rig, with twist shared between forearm and wrist. Thumb pose re-fitted to the mesh so it tucks over the fingers (FING.Thumb in src/25-remy.js).
 - Clip hip height (roll/landing) is a small clamped offset on top of physics (v0.9.4).
 - Touch layout: Q E C F R top-left; LMB RMB DASH JUMP right (v0.9.4).
+
+v0.9.6
+- Wind / tornado: the stacked-cone look is replaced by a funnel of curling helical air streaks plus a faint core (makeVortex in src/40-combat.js). Not seen in a browser.
+
+v0.9.7
+- TSUNAMI is now a curling breaker wave (extruded profile + foam lines) with a spray head instead of boxes.
+- FIRE PILLAR now erupts as a sustained spiralling fire column (helical flame streaks) that rises, narrows and fades, instead of a one-frame particle burst.
+- Wind/tornado helical streaks (v0.9.6). None of these seen in a browser.
