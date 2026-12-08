@@ -98,3 +98,13 @@ v0.9.7
 - TSUNAMI is now a curling breaker wave (extruded profile + foam lines) with a spray head instead of boxes.
 - FIRE PILLAR now erupts as a sustained spiralling fire column (helical flame streaks) that rises, narrows and fades, instead of a one-frame particle burst.
 - Wind/tornado helical streaks (v0.9.6). None of these seen in a browser.
+
+v0.9.8
+- NEW clips from your FBX files (Boxing, Inside_Crescent_Kick), converted with tools/fbxtool and wired in REMY_MAP (src/25-remy.js). Hands and feet now follow the real Remy bones while a clip plays, so shots and trails leave the visible fist/foot.
+- New skill slot G (one per element):
+  FIRE  CRESCENT KICK  air only: you hang in the air, do the inside crescent kick and throw a big fire crescent plus two smaller ones from your leg.
+  WIND  SKY FLIGHT     6 s of real flight (look up/down to climb/dive, WASD strafes, Space = lift, press G to land) with a tornado at the feet and a whirlwind at each hand. LMB = air blade, RMB = gale crescent while flying.
+  WATER TIDAL FLURRY   boxing combo (4 punches, last one a heavy finisher). Melee when the foe is close, water shots when not.
+  EARTH STONE BARRAGE  the same boxing combo with stone fists / rock shots.
+- TORNADO rebuilt (src/35-vortex.js): shader-drawn funnel with a ragged, swaying silhouette, spiralling dust streaks, flared base and a swirling dust ring on the ground. FIRE PILLAR uses the same shader as a flame column. Checked by rendering the shader headless; the game itself has NOT been run in a browser.
+- HUD: buttons are smaller and use SVG icons instead of names (ring colour = your element). Q E C F R G sit in the top-left group, moved lower on touch.

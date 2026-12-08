@@ -24,17 +24,19 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 .bar b{position:absolute;inset:0;display:flex;align-items:center;padding:0 6px;font-size:11px;font-weight:800;gap:6px}
 #low{font-style:normal;color:#ffd24a;font-size:10px;letter-spacing:.06em}
 #abs{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px}
-.ab{position:relative;width:52px;height:52px;border-radius:50%;background:#1d1824cc;border:3px solid #e9e4d8;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:visible}
-.ab::before{content:'';position:absolute;inset:-3px;border-radius:50%;background:conic-gradient(rgba(0,0,0,.72) var(--cd,0deg),transparent 0)}
-.ab i{font-style:normal;font-size:20px;position:relative}
-.ab small{position:absolute;bottom:-17px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:800;letter-spacing:.04em;white-space:nowrap;text-shadow:0 1px 0 #000}
-.ab em{position:absolute;top:-6px;right:-3px;font-style:normal;font-size:11px;font-weight:900;color:#ffd24a;text-shadow:0 1px 0 #000}
+.ab{position:relative;width:40px;height:40px;border-radius:50%;background:#1d1824cc;border:2px solid #e9e4d8;display:flex;align-items:center;justify-content:center;pointer-events:none;overflow:visible;padding:0;--ac:#e9e4d8}
+.ab::before{content:'';position:absolute;inset:-2px;border-radius:50%;background:conic-gradient(rgba(0,0,0,.72) var(--cd,0deg),transparent 0)}
+.ab i{display:flex;width:22px;height:22px;position:relative;color:#fff}.ab i svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #000a)}.ab i svg .f{fill:currentColor}
+.ab .kh{position:absolute;right:-3px;bottom:-3px;min-width:15px;padding:0 3px;border-radius:7px;background:#000b;font-size:8px;line-height:14px;font-weight:800;text-align:center;letter-spacing:.02em}
+body.touch .ab .kh{display:none}
+.ab em{position:absolute;top:-5px;left:-3px;font-style:normal;font-size:10px;font-weight:900;color:#ffd24a;text-shadow:0 1px 0 #000}
 .ab.nof{opacity:.45}.ab.down{transform:scale(.92)}
 body.touch .ab,body.touch #jumpbtn,body.touch #joyzone,body.touch #btnPause{pointer-events:auto}
+#hud[data-el=earth] .ab{border-color:#d6c07a}#hud[data-el=fire] .ab{border-color:#ff8a1f}#hud[data-el=water] .ab{border-color:#6cc4ff}#hud[data-el=wind] .ab{border-color:#e9eef5}
 #jumpbtn{display:none}
-body.touch #jumpbtn{display:block;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#1d1824cc;border:3px solid #e9e4d8;font-weight:900;font-size:11px}
-body.touch #abs{flex-wrap:wrap;width:190px;justify-content:flex-end;gap:12px 8px;bottom:calc(28px + env(safe-area-inset-bottom))}
-body.touch .ab{width:56px;height:56px}
+body.touch #jumpbtn{display:block;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:50%;background:#1d1824cc;border:3px solid #e9e4d8;font-weight:900;font-size:11px}
+body.touch #abs{bottom:calc(24px + env(safe-area-inset-bottom));gap:10px}
+body.touch .ab{width:44px;height:44px}
 #joyzone{position:absolute;left:0;bottom:0;width:46%;height:62%}
 #joybase{display:none;position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:#ffffff1c;border:2px solid #fff6}
 #joyknob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:#fffb;transform:translate(-50%,-50%)}
@@ -119,10 +121,9 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
 .tbox{padding:14px}.tbox>b{letter-spacing:.14em}#tuneList label{display:block;font-size:11px;margin:10px 0 0;opacity:.9}#tuneList label b{float:right;color:#ffd24a}#tuneList input{width:100%;margin-top:4px}
 .trow{display:flex;gap:6px;margin:12px 0}.trow button{flex:1;padding:9px;border-radius:8px;background:#ffffff22;font-weight:800;font-size:11px}#tuneOut{width:100%;background:#0006;color:#fff;border:1px solid #fff3;border-radius:6px;font-size:11px}
 
-/* touch: Q E C F R move to the top-left so the right side only keeps LMB, RMB, DASH and JUMP */
-body.touch .ab{z-index:6}
-body.touch .ab[data-btn=q],body.touch .ab[data-btn=e],body.touch .ab[data-btn=c],body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{position:fixed;top:calc(14px + env(safe-area-inset-top))}
-body.touch .ab[data-btn=q],body.touch .ab[data-btn=f]{left:calc(14px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=e],body.touch .ab[data-btn=r]{left:calc(80px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=c]{left:calc(146px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:calc(96px + env(safe-area-inset-top))}
+/* powers (Q E C F R G): their own small group at the left. Desktop: a row along the top. Touch: 3x2 block lower down, within thumb reach */
+#abs2{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));display:grid;grid-template-columns:repeat(6,40px);gap:7px;z-index:2}
+body.touch #abs2{grid-template-columns:repeat(3,44px);gap:10px;top:calc(max(56px,22vh) + env(safe-area-inset-top))}
+@media (max-width:760px){#abs2{grid-template-columns:repeat(3,40px)}}
+body.touch #abs2 .ab{pointer-events:auto}
+#jumpbtn svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}

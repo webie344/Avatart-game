@@ -18,16 +18,19 @@
     <div class="bar flow"><i id="flf"></i><b><span id="flt">100%</span> <em id="low"></em></b></div>
   </div>
   <div id="abs">
-    <button class="ab" data-btn="lmb"><i>◉</i><small>LMB</small><em></em></button>
-    <button class="ab" data-btn="rmb"><i>✦</i><small>RMB</small><em></em></button>
-    <button class="ab" data-btn="q"><i>▲</i><small>Q</small><em></em></button>
-    <button class="ab" data-btn="e"><i>❖</i><small>E</small><em></em></button>
-    <button class="ab" data-btn="dash"><i>»</i><small>SHIFT</small><em></em></button>
-    <button class="ab" data-btn="c"><i>◆</i><small>C</small><em></em></button>
-    <button class="ab" data-btn="f"><i>✹</i><small>F</small><em></em></button>
-    <button class="ab" data-btn="r"><i>✺</i><small>R</small><em></em></button>
+    <button class="ab" data-btn="lmb"><i></i><b class="kh">LMB</b><em></em></button>
+    <button class="ab" data-btn="rmb"><i></i><b class="kh">RMB</b><em></em></button>
+    <button class="ab" data-btn="dash"><i></i><b class="kh">SHIFT</b><em></em></button>
   </div>
-  <button id="jumpbtn" class="tb" data-btn="jump">JUMP</button>
+  <div id="abs2">
+    <button class="ab" data-btn="q"><i></i><b class="kh">Q</b><em></em></button>
+    <button class="ab" data-btn="e"><i></i><b class="kh">E</b><em></em></button>
+    <button class="ab" data-btn="c"><i></i><b class="kh">C</b><em></em></button>
+    <button class="ab" data-btn="f"><i></i><b class="kh">F</b><em></em></button>
+    <button class="ab" data-btn="r"><i></i><b class="kh">R</b><em></em></button>
+    <button class="ab" data-btn="g"><i></i><b class="kh">G</b><em></em></button>
+  </div>
+  <button id="jumpbtn" class="tb" data-btn="jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button>
   <span id="glyphs"></span>
   <div id="banner"></div>
   <button id="btnPause" aria-label="Pause">❚❚</button>
@@ -44,7 +47,7 @@
     <button id="play">FIGHT (VS CPU)</button>
     <button id="btnOnline" data-n="">ONLINE · PLAY FRIENDS</button>
     <button id="btnTune">TUNE FEEL (sliders)</button>
-    <p class="keys">WASD move · Mouse look + aim · LMB combo · RMB shot · Q / E / C / F / R powers · SHIFT dash · Space jump, again in air = somersault; LMB in air = flying kick (jump into a wall to cling, hold W to climb)</p>
+    <p class="keys">WASD move · Mouse look + aim · LMB combo · RMB shot · Q / E / C / F / R / G powers · SHIFT dash · Space jump, again in air = somersault; LMB in air = flying kick (jump into a wall to cling, hold W to climb)</p>
   </div>
 </div>
 <div id="tune"><div class="tbox"><b>TUNE FEEL</b><div id="tuneList"></div><div class="trow"><button id="tuneReset">RESET</button><button id="tuneCopy">COPY</button><button id="tuneClose">DONE</button></div><textarea id="tuneOut" rows="2" readonly placeholder="Press COPY, then send me these numbers"></textarea></div></div>
