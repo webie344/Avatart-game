@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.9.4 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.9.5 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -83,3 +83,10 @@ v0.9.4
 - Fixed: legs sinking into the floor when running/walking. The foot pin used ankle/toe joints, so heels and toe tips dipped through. It now uses heel / ball / toe-tip points taken from the real shoe mesh.
 - Touch layout: Q, E, C, F, R moved to the top-left; right side keeps LMB, RMB, DASH, JUMP (style.css, bottom).
 - Not yet seen in a browser: report anything that still looks off. Water-slide vanishing is NOT confirmed fixed (surf is a procedural pose with no clip).
+
+v0.9.5  (checked by running the real avatar code headless + re-skinning the real meshes; not yet seen on a phone)
+- FIXED the vanishing avatar: the joint-spring integrator in src/20-avatar.js was unstable in fast moves (punch, kick, lunge, slam, throw, sky strike...). Thigh angles grew ~1.5x per frame to ~1e11 so the body flew away until the move ended. Springs are now sub-stepped by stiffness and have a runaway guard. Tested at 120 / 60 / 30 fps: no divergence in any animation.
+- FIXED legs sinking: the foot pin now uses ~100 real points across the shoe soles, and no longer fights the hidden rig's own pin (Remy's pin sat at its 0.5 m clamp while running). Lowest shoe point vs floor: was down to -8.5 cm (run/walk/crouch/slide), now within 0.2 cm in every grounded animation.
+- FIXED the "backwards" fingers / odd thumb: the hands had no wrist roll (palms faced the wrong way in guard/punch). Hand orientation now comes from the hidden rig, with twist shared between forearm and wrist. Thumb pose re-fitted to the mesh so it tucks over the fingers (FING.Thumb in src/25-remy.js).
+- Clip hip height (roll/landing) is a small clamped offset on top of physics (v0.9.4).
+- Touch layout: Q E C F R top-left; LMB RMB DASH JUMP right (v0.9.4).
