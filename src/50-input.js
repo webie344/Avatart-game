@@ -9,7 +9,7 @@ const IN = {
   clear() { this.q = {}; this.held.lmb = false; },
   lock() { if (TOUCH) return; const cv = $('gl'); try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } },
   init() {
-    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'r' };
+    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'r', KeyG: 'g' };
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (map[e.code]) e.preventDefault(); return; } this.keys[e.code] = true; Snd.init();
       const a = map[e.code]; if (a) { this.press(a); e.preventDefault(); }
@@ -73,7 +73,7 @@ function playerIntent() {
     const ex = e.x - o.x, ey = e.y + 1.1 - o.y, ez = e.z - o.z, el = Math.hypot(ex, ey, ez) || 1;
     if (el > 3 && (dir.x * ex + dir.y * ey + dir.z * ez) / el > Math.cos(0.11)) { dir = V3(ex / el, ey / el, ez / el); pt = V3(e.x, e.y + 1.1, e.z); }
   }
-  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), e: IN.take('e'), r: IN.take('r'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
+  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), e: IN.take('e'), r: IN.take('r'), g: IN.take('g'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
 }
 
 function updateCamera(dt) {

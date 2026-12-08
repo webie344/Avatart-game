@@ -5,10 +5,11 @@
    Assets live in assets/remy (made from the user's Mixamo FBX files by fbxtool). If they fail to load the game falls back to the old body. */
 const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
 const REMY_BASE = 'assets/remy/';
-const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward'];
+const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward', 'boxing', 'crescent'];
 /* which game move plays which real clip (extend this table as more Mixamo clips are added) */
-const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'] };
+const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'], boxing: 'boxing', crescent: 'crescent' };
 const REMY_LOOP = { run: 1 }, REMY_NOY = { runjump: 1 }; // run follows the stride phase; the jump clip must not drive hip height (physics does)
+const REMY_REAL = { hL: 'hL', hR: 'hR', ftL: 'fL', ftR: 'fR' }; // game joint -> [h|f][L|R]
 function remyClipFor(st) { let c = REMY_MAP[st.anim]; if (Array.isArray(c)) c = c[st.i | 0] || c[0]; return c; }
 function loadRemy() {
   const jf = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
@@ -94,7 +95,10 @@ class RemyAvatar {
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; this.root.add(blob); this.blob = blob;
   }
   /* world position of a game joint name (hL, hR, ftL, ftR, head ...) */
-  wp(name) { const v = this.proc.wp(name); const o = new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(this.root.matrixWorld); return o; }
+  /* while a real clip is playing, hands and feet are where Remy's bones really are (the hidden rig does not follow clips), so shots and trails leave the visible fist/foot */
+  wp(name) {
+    if (this.bw > 0.4 && this.cn && REMY_REAL[name]) { const sd = REMY_REAL[name][0] === 'h' ? 0 : 1, r = this.sideOf[REMY_REAL[name][1]], b = this.bones[this.ix[r + (sd ? 'ToeBase' : 'Hand')]]; if (b) return b.getWorldPosition(new THREE.Vector3()); }
+    const v = this.proc.wp(name); const o = new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(this.root.matrixWorld); return o; }
   update(dt, st) {
     const P = this.proc, J = P.J, ix = this.ix, W = this.W, QB = this.QB, set = this.set, nb = this.nb, D = REMY.data;
     if (this.snap) { P.snap = true; this.snap = false; }

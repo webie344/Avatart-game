@@ -140,7 +140,7 @@ const Net = {
     if (m.t === 'hello') { this.opp = { el: ELS.includes(m.el) ? m.el : 'earth', name: String(m.name || 'Player').slice(0, 16), elo: +m.elo || 1000, photo: m.photo || '', uid: m.uid }; this.helloGot = true; this.tryBegin(); return; }
     if (!M.net || !e || !e.remote) return;
     if (m.t === 's') { if (m.n > (this.lastN || 0) || m.n < 20) { this.lastN = m.n; e.applySnap(m); } }
-    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m);
+    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m); else if (m.t === 'fs') e.remoteFlyShot(m);
     else if (m.t === 'ko') { e.ko = true; e.hp = 0; }
     else if (m.t === 'tu') { if (M.st === 'fight') roundOver(m.w === 0 ? 1 : m.w === 1 ? 0 : -1); }
     else if (m.t === 'next') M.net.peerR = Math.max(M.net.peerR, m.r);

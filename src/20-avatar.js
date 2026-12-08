@@ -330,6 +330,10 @@ class Avatar {
       T[K_HY] = -0.28; set('hips', 0.05, 0.5, 0); set('spine', 0.2, -0.4, 0); set('chest', 0.1, -0.3, 0);
       set('uaL', -0.6, 0, -1.1); set('uaR', -0.3, 0, 1.2); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
       set('thL', -0.9, 0, -0.35); set('shL', 1.5, 0, 0); set('ftL', -0.5, 0, 0); set('thR', 0.2, 0, 0.35); set('shR', 0.9, 0, 0); set('ftR', -0.5, 0, 0);
+    } else if (an === 'fly') { // superman: body pitched forward, arms stretched ahead, legs trailing and slightly bent; pitch follows the climb/dive
+      const pv = clamp(-(st.vy || 0) * 0.035, -0.5, 0.5); T[K_HY] = -0.05; set('hips', 1.0 + pv, 0, 0); set('spine', 0.15, 0, 0); set('chest', 0.1, 0, 0); set('neck', -0.55, 0, 0);
+      set('uaL', -2.5, 0, -0.18); set('uaR', -2.5, 0, 0.18); set('faL', -0.1, 0, 0); set('faR', -0.1, 0, 0);
+      set('thL', 0.15, 0, -0.06); set('shL', 0.5, 0, 0); set('ftL', 0.5, 0, 0); set('thR', 0.3, 0, 0.06); set('shR', 0.35, 0, 0); set('ftR', 0.5, 0, 0);
     } else if (an === 'spin') {
       T[K_HY] = -0.06; set('spine', 0.1, 0, 0); set('uaL', 0, 0, -1.45); set('uaR', 0, 0, 1.45); set('faL', -0.1, 0, 0); set('faR', -0.1, 0, 0);
       set('thL', -0.2, 0, -0.3); set('shL', 0.4, 0, 0); set('thR', 0.2, 0, 0.3); set('shR', 0.4, 0, 0);
@@ -355,7 +359,7 @@ class Avatar {
   update(dt, st) {
     dt = Math.min(dt, 0.033); this.t += dt; if (st.anim === 'run') this.ph += dt * (4 + st.spd * 8.5) * TUNE.stride;
     this.setPose(st);
-    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike', 'lunge', 'highkick', 'slide'].indexOf(st.anim) >= 0;
+    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike', 'lunge', 'highkick', 'slide', 'crescent', 'boxing', 'fly'].indexOf(st.anim) >= 0;
     const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }

@@ -10,19 +10,6 @@ const GCONE = new THREE.ConeGeometry(1, 1, 6, 1);
 const ICEMAT = () => new THREE.MeshToonMaterial({ color: '#bfe9ff', gradientMap: gradTex(), emissive: new THREE.Color('#2a6a9a'), transparent: true, opacity: 0.88 });
 function addTemp(g) { W.scene.add(g); M.temp.push(g); return g; }
 function dropTemp(g) { W.scene.remove(g); const i = M.temp.indexOf(g); if (i >= 0) M.temp.splice(i, 1); }
-function makeVortex(r, h, levels, op, col) { // funnel of curling air streaks: helical ribbons that widen upward, spun by spinVortex
-  const g = new THREE.Group(), n = levels * 3 + 4, o = op || 0.3;
-  for (let i = 0; i < n; i++) {
-    const ph = (i / n) * Math.PI * 2, turns = 1.6 + (i % 3) * 0.45, wob = 0.78 + 0.3 * ((i * 7) % 5) / 4, pts = [];
-    for (let k = 0; k <= 28; k++) { const t = k / 28, rr = r * (0.18 + 0.82 * Math.pow(t, 0.85)) * wob, an = ph + t * turns * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(an) * rr, t * h, Math.sin(an) * rr)); }
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035 * r * (1 + (i % 3) * 0.5), 4, false),
-      new THREE.MeshBasicMaterial({ color: col || (i % 4 === 0 ? '#cfe8ff' : '#ffffff'), transparent: true, opacity: Math.min(0.9, o * 2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-    g.add(m);
-  }
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.2, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: col || '#dfeeff', transparent: true, opacity: o * 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  core.position.y = h / 2; g.add(core);
-  return g;
-}
 function fadeGroup(g, k) { g.traverse((o) => { if (o.material) { if (o.userData.op === undefined) o.userData.op = o.material.opacity; o.material.opacity = o.userData.op * k; } }); }
 function makeWave(w) { // side-profile of a breaking wave, extruded across its width
   const sh = new THREE.Shape(); sh.moveTo(-1.3, 0); sh.lineTo(-1.3, 0.8); sh.quadraticCurveTo(-0.9, 2.0, 0.1, 2.7); sh.quadraticCurveTo(1.0, 3.1, 1.5, 2.6); sh.quadraticCurveTo(1.7, 2.1, 1.1, 2.0);
@@ -32,7 +19,6 @@ function makeWave(w) { // side-profile of a breaking wave, extruded across its w
   const foam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true, fog: false })); foam.rotation.y = -Math.PI / 2; foam.scale.set(1.04, 1.04, 1.04); g.add(foam);
   return g;
 }
-function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + (i % 5) * 1.6); }
 
 /* ---------- world collision ---------- */
 function collide(f) {
@@ -156,8 +142,9 @@ function updateStrips(dt) {
 }
 function updateVorts(dt) {
   for (let i = M.vorts.length - 1; i >= 0; i--) {
-    const v = M.vorts[i]; v.life -= dt; spinVortex(v.g, dt, 7); if (v.follow) v.g.position.set(v.owner.x, v.owner.y, v.owner.z);
-    const a = Math.random() * TAU; FX.emit(v.g.position.x + Math.cos(a) * 1.6, v.g.position.y + Math.random() * 2.6, v.g.position.z + Math.sin(a) * 1.6, 1, { kind: 'wind', spd: 0.6, dx: -Math.sin(a) * 4, dz: Math.cos(a) * 4, size: 0.7, life: 0.6 });
+    const v = M.vorts[i]; v.life -= dt; spinVortex(v.g, dt, v.fly ? 11 : 7); if (v.follow) v.g.position.set(v.owner.x, v.owner.y, v.owner.z);
+    if (v.fly) { const o = v.owner; v.foot.position.set(o.x, o.y + 0.25, o.z); for (const sd of ['L', 'R']) { const h = o.handPos(sd); v['h' + sd].position.set(h.x, h.y - 0.35, h.z); } }
+    const gp = v.fly ? { x: v.owner.x, y: v.owner.y, z: v.owner.z } : v.g.position, a = Math.random() * TAU; FX.emit(gp.x + Math.cos(a) * 1.6, gp.y + Math.random() * 2.6, gp.z + Math.sin(a) * 1.6, 1, { kind: 'wind', spd: 0.6, dx: -Math.sin(a) * 4, dz: Math.cos(a) * 4, size: 0.7, life: 0.6 });
     if (v.life <= 0 || (v.cast && !(v.owner.act && v.owner.act.vort === v))) { dropTemp(v.g); M.vorts.splice(i, 1); }
   }
 }
@@ -176,10 +163,38 @@ function scythe(name, el) {
     launch(f, I) { const d = I.aimDir, hl = Math.hypot(d.x, d.z) || 1; f.vy = 13.5; f.grounded = false; f.coyote = 0; f.vx += d.x / hl * 10; f.vz += d.z / hl * 10; fxEl(el, f.x, f.y + 0.2, f.z, 8, 4, 1); FX.ring(f.x, f.y + 0.1, f.z, 0.3, 2.2, 0.3, '#ffffff'); Snd.play('jump'); G.fovK = 0.5; },
     go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'crescent', el, x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 1.0, dmg: 16, kb: 13, up: 5, heavy: true, splash: 1.6, life: 1.1 }); fxEl(el, h.x, h.y, h.z, 10, 5, 1.2); G.shake = Math.max(G.shake, 0.35); Snd.play(el === 'earth' ? 'rock' : el === 'fire' ? 'fire' : el === 'water' ? 'water' : 'wind'); } };
 }
+
+/* ---------- extra skills (key G): FIRE crescent kick, WIND sky flight, WATER / EARTH boxing ---------- */
+const yawRot = (d, a) => { const c = Math.cos(a), s = Math.sin(a); return V3(d.x * c - d.z * s, d.y, d.x * s + d.z * c); };
+/* one punch of the boxing flurry: melee when the foe is in reach, otherwise a small elemental shot from the fist */
+function boxPunch(f, i, foe, el) {
+  const I = f.I, side = ['L', 'R', 'L', 'L'][i], fin = i === 3, h = f.handPos(side), [fx, fz] = fwdOf(f.face), d = I.aimDir;
+  f.vx += fx * (fin ? 7 : 4); f.vz += fz * (fin ? 7 : 4); fxEl(el, h.x + fx * 0.3, h.y, h.z + fz * 0.3, fin ? 8 : 4, 3, fin ? 1 : 0.7); FX.ring(h.x, h.y, h.z, 0.15, fin ? 1.5 : 0.9, 0.2, '#ffffff'); Snd.play(fin ? 'big' : 'swing');
+  if (fin) G.shake = Math.max(G.shake, 0.35);
+  const dmg = [4, 4, 5, 11][i], kb = [5, 5, 6, 15][i];
+  if (foe && !foe.ko && !foe.rag.on) {
+    const dx = foe.x - f.x, dz = foe.z - f.z, dist = Math.hypot(dx, dz);
+    if (dist < 3.4 && (dx * fx + dz * fz) / (dist || 1) > 0.1 && Math.abs(foe.y - f.y) < 1.8) { foe.hurt(f, dmg, fx * kb, fz * kb, fin ? { up: 7, heavy: true } : { stun: 0.18, keep: true, gain: 4 }); return; }
+  }
+  spawnProj({ owner: f, kind: el === 'water' ? 'water' : 'rock', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 50, g: el === 'water' ? 2 : 5, r: fin ? 0.65 : 0.38, dmg: dmg * 0.8, kb: kb * 0.8, up: fin ? 4 : 0, heavy: fin, splash: fin ? 1.6 : 0.8, life: 1.3 });
+}
+function boxing(name, el) {
+  const times = [0.34, 0.54, 0.8, 1.2];                       // seconds into the 1.7 s move: scaled from the punch peaks of the Boxing clip
+  return { name, cost: 26, cd: 8, anim: 'boxing', dur: 1.7, fire: 0.01, slow: 0.5, el,
+    go(f) { f.act.hits = 0; Snd.play(el === 'water' ? 'water' : 'rock'); },
+    tick(f, dt, a, foe) { f.face = dampAng(f.face, f.I.faceYaw, 10, dt); while (a.hits < times.length && a.t >= times[a.hits]) boxPunch(f, a.hits++, foe, el); } };
+}
+/* flight shots: LMB = quick air blade, RMB = big gale crescent. Online they are announced with a 'fs' message so the other machine spawns them too */
+function flyShot(f, big, pos, d) {
+  if (big) spawnProj({ owner: f, kind: 'crescent', el: 'wind', x: pos.x, y: pos.y, z: pos.z, dx: d.x, dy: d.y, dz: d.z, spd: 46, r: 0.95, dmg: 15, kb: 12, up: 4, heavy: true, splash: 1.5, life: 1.2 });
+  else spawnProj({ owner: f, kind: 'blade', x: pos.x, y: pos.y, z: pos.z, dx: d.x, dy: d.y, dz: d.z, spd: 60, r: 0.45, dmg: 7, kb: 6, up: 1, splash: 0, life: 1.0 });
+  Snd.play('wind');
+}
 const CAST = {
   earth: {
     names: ['STONE FIST', 'BOULDER KICK', 'SPIRE WALL', 'STONE ARMOR', 'ROCK RISE', 'QUAKE WAVE', 'STONE SCYTHE'],
     r: scythe('STONE SCYTHE', 'earth'),
+    g: boxing('STONE BARRAGE', 'earth'),
     rmb: { name: 'BOULDER KICK', cost: 12, cd: 1.3, anim: 'sweep', dur: 0.5, fire: 0.24, slow: 0.35,
       go(f, I) { const [fx, fz] = fwdOf(f.face), d = I.aimDir; spawnProj({ owner: f, kind: 'rock', x: f.x + fx * 0.9, y: f.y + 0.9, z: f.z + fz * 0.9, dx: d.x, dy: d.y, dz: d.z, spd: 44, g: 6, r: 0.62, dmg: 15, kb: 13, up: 3, heavy: true, splash: 1.8, life: 2 }); fxEl('earth', f.x + fx, f.y + 0.3, f.z + fz, 8, 5, 1); Snd.play('whoosh'); G.shake = Math.max(G.shake, 0.2); } },
     q: { name: 'SPIRE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.62, fire: 0.28, slow: 0.25,
@@ -200,6 +215,14 @@ const CAST = {
   fire: {
     names: ['FIRE FIST', 'FIREBALL', 'FLAME STREAM', 'LIGHTNING', 'FIRE JET', 'FIRE PILLAR', 'FLAME SCYTHE'],
     r: scythe('FLAME SCYTHE', 'fire'),
+    g: { name: 'CRESCENT KICK', cost: 30, cd: 8, anim: 'crescent', dur: 2.0, fire: 0.95, slow: 0, air: true, hover: true,
+      go(f, I) {
+        const d = I.aimDir, h = f.swingPos(); Snd.play('fire'); G.shake = Math.max(G.shake, 0.45); G.hitstop = Math.max(G.hitstop, 0.04);
+        spawnProj({ owner: f, kind: 'crescent', el: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 44, r: 1.3, dmg: 20, kb: 14, up: 6, heavy: true, splash: 2.1, life: 1.2 });
+        for (const s of [-0.24, 0.24]) { const e = yawRot(d, s); spawnProj({ owner: f, kind: 'crescent', el: 'fire', x: h.x, y: h.y, z: h.z, dx: e.x, dy: e.y, dz: e.z, spd: 40, r: 0.8, dmg: 9, kb: 8, up: 3, splash: 1.4, life: 1.0 }); }
+        fxEl('fire', h.x, h.y, h.z, 22, 7, 1.6); FX.emit(h.x, h.y, h.z, 2, { kind: 'glow', size: 3 }); FX.ring(h.x, h.y, h.z, 0.3, 3, 0.35, '#ffb02e'); FX.light(h.x, h.y, h.z, '#ff9a2a', 6, 0.3);
+      },
+      tick(f, dt, a) { f.face = dampAng(f.face, f.I.faceYaw, 12, dt); for (const s of ['ftL', 'ftR']) { const h = f.av.wp(s); FX.emit(h.x, h.y, h.z, 1, { kind: 'fire', spd: 0.5, dy: 1.2, size: 0.9, life: 0.6 }); } } },
     rmb: { name: 'FIREBALL', cost: 14, cd: 1.2, anim: 'sweep', dur: 0.38, fire: 0.16, slow: 0.4,
       go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 0.55, dmg: 13, kb: 10, up: 2, splash: 2.4, life: 2.2 }); Snd.play('fire'); } },
     q: { name: 'FLAME STREAM', cost: 30, cd: 8, anim: 'stream', dur: 1.3, fire: 0.22, slow: 0.55, channel: true,
@@ -243,6 +266,7 @@ const CAST = {
   water: {
     names: ['WATER FIST', 'WATER WHIP', 'ICE WALL', 'ICE SPIKES', 'WAVE RIDE', 'TSUNAMI', 'TIDE SCYTHE'],
     r: scythe('TIDE SCYTHE', 'water'),
+    g: boxing('TIDAL FLURRY', 'water'),
     rmb: { name: 'WATER WHIP', cost: 12, cd: 1.1, anim: 'sweep', dur: 0.36, fire: 0.15, slow: 0.4,
       go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'water', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 46, g: 2, r: 0.5, dmg: 12, kb: 11, up: 2, splash: 1.7, life: 1.6 }); Snd.play('water'); } },
     q: { name: 'ICE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.55, fire: 0.24, slow: 0.25,
@@ -274,6 +298,23 @@ const CAST = {
   wind: {
     names: ['AIR FIST', 'AIR BLADE', 'CYCLONE', 'GALE BLAST', 'GUST LEAP', 'TORNADO', 'GALE SCYTHE'],
     r: scythe('GALE SCYTHE', 'wind'),
+    g: { name: 'SKY FLIGHT', cost: 35, cd: 14, anim: 'fly', dur: 6, fire: 0.05, slow: 1, flight: true,
+      go(f) {
+        const A = f.act, grp = new THREE.Group(), mk = (r, h, l) => { const v = makeVortex(r, h, l, 0.34); grp.add(v); return v; };
+        const v = { g: grp, owner: f, life: A.dur + 0.3, follow: false, cast: true, fly: true, foot: mk(0.9, 1.7, 5), hL: mk(0.32, 0.8, 3), hR: mk(0.32, 0.8, 3) };
+        v.foot.scale.y = -1; v.hL.scale.y = -1; v.hR.scale.y = -1; // narrow tip at the feet / hands, widening away from them
+        addTemp(grp); M.vorts.push(v); A.vort = v; f.vy = Math.max(f.vy, 7); f.grounded = false; f.coyote = 0; f.glideT = 0;
+        FX.ring(f.x, f.y + 0.1, f.z, 0.3, 3, 0.4, '#ffffff'); fxEl('wind', f.x, f.y + 0.3, f.z, 14, 6, 1.4); Snd.play('wind'); G.fovK = 0.6;
+      },
+      tick(f, dt, a) {
+        const I = f.I; a.shot = (a.shot || 0) - dt; a.big = (a.big || 0) - dt; a.acc = (a.acc || 0) + dt; f.face = dampAng(f.face, I.faceYaw == null ? f.face : I.faceYaw, 10, dt);
+        if (a.acc > 0.05) { a.acc = 0; FX.emit(f.x, f.y + 0.2, f.z, 2, { kind: 'wind', spd: 1.5, dy: -2, size: 1.1, life: 0.5, jit: 0.5 }); }
+        if (f.remote) return;
+        if (I.lmb && a.shot <= 0 && f.flow >= 3) { a.shot = 0.22; f.flow -= 3; f.flowIdle = 0.8; const h = f.handPos('R'), d = I.aimDir; flyShot(f, false, h, d); if (f === M.p && Net.on) Net.send({ t: 'fs', b: 0, p: [h.x, h.y, h.z], ad: [d.x, d.y, d.z] }); }
+        if (I.rmb && a.big <= 0 && f.flow >= 10) { a.big = 0.8; f.flow -= 10; f.flowIdle = 0.8; const h = f.handPos('L'), d = I.aimDir; flyShot(f, true, h, d); if (f === M.p && Net.on) Net.send({ t: 'fs', b: 1, p: [h.x, h.y, h.z], ad: [d.x, d.y, d.z] }); }
+        if ((I.g && a.t > 0.6) || f.flow < 1) { f.glideT = 1.4; f.act = null; return; }
+        if (a.t >= a.dur - dt * 1.5) f.glideT = 1.4;
+      } },
     rmb: { name: 'AIR BLADE', cost: 10, cd: 0.9, anim: 'sweep', dur: 0.34, fire: 0.14, slow: 0.45,
       go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'blade', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 52, r: 0.7, dmg: 11, kb: 8, up: 1.5, splash: 0, life: 1.2 }); Snd.play('wind'); } },
     q: { name: 'CYCLONE', cost: 30, cd: 9, anim: 'spin', dur: 2.0, fire: 0.1, slow: 0.5, spin: true,
@@ -318,11 +359,11 @@ class Fighter {
   constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
-      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
+      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0, g: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
     this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false);
   }
   handPos(side) { return this.av.wp('h' + side); }
-  swingPos() { const a = this.act; if (a && a.def && a.def.anim === 'skystrike') return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
+  swingPos() { const a = this.act; if (a && a.def && (a.def.anim === 'skystrike' || a.def.anim === 'crescent')) return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
 
   hurt(src, dmg, kx, kz, o) {
     o = o || {};
@@ -393,11 +434,13 @@ class Fighter {
     if (!this.ko) this.handFx(); this.sync(dt);
   }
   remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false, i: m.i || 0 }; }
+  remoteFlyShot(m) { flyShot(this, !!m.b, { x: m.p[0], y: m.p[1], z: m.p[2] }, V3(m.ad[0], m.ad[1], m.ad[2])); }
   remoteAtk(m) { this.face = m.fy; this.combatT = 3; this.act = { type: 'atk', i: m.i, t: 0, dur: [0.24, 0.24, 0.4, 0.36][m.i] || 0.3, fired: false }; Snd.play('swing'); }
   remoteDash(m) { this.act = { type: 'dash', t: 0, dur: CFG.dashT, dx: m.dx, dz: m.dz }; FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -m.dx * 6, dz: -m.dz * 6, size: 0.9 }); Snd.play('dash'); }
   handFx() {
     const r = Math.random(); let h; const A = this.act;
     if (A && A.type === 'cast' && A.def.charge && !A.fired) { for (const S of ['L', 'R']) { h = this.handPos(S); FX.emit(h.x, h.y, h.z, 1, { kind: 'spark', spd: 4, size: 1 }); } if (Math.random() < 0.5) { h = this.handPos('R'); FX.bolt(h.x, h.y, h.z, h.x + rnd(-1.2, 1.2), h.y + rnd(-1, 1), h.z + rnd(-1.2, 1.2), 0.09, '#9fd0ff', 0.05); } FX.light(this.x, this.y + 1.2, this.z, '#8ac0ff', 2.5, 0.12); }
+    if (A && A.type === 'cast' && A.def.anim === 'crescent') { const u = A.t / A.dur; if (u > 0.38 && u < 0.6) fxTrail('fire', this.swingPos(), 1.5); }
     if (A && A.type === 'cast' && (A.def.anim === 'sweep' || A.def.anim === 'skystrike')) { const u = A.t / A.dur; if (u > 0.3 && u < (A.def.anim === 'sweep' ? 0.72 : 0.8)) { if (A.def.anim === 'sweep' && (A.i | 0) === 2) { fxTrail(this.el, this.handPos('L'), 1); fxTrail(this.el, this.handPos('R'), 1); } else fxTrail(this.el, this.swingPos(), 1.2); } }
     if (this.armorG) { const t = G.t; for (const p of this.armorPl) { const a = p.a + t * 2.4, rr = p.r; p.m.position.set(this.x + Math.cos(a) * rr, this.y + p.y, this.z + Math.sin(a) * rr); p.m.rotation.set(t * 1.7 + p.a, -a, t); } }
     if (this.el === 'fire' && r < 0.6) { h = this.handPos(r < 0.3 ? 'L' : 'R'); FX.emit(h.x, h.y, h.z, 1, { kind: 'fire', spd: 0.4, dy: 1.3, size: 0.5, life: 0.7 }); }
@@ -415,7 +458,7 @@ class Fighter {
     }
     if (!this.act && !this.cling && !this.mantle && this.stunT <= 0 && canAct) {
       if (I.lmb) this.startAtk(I, foe);
-      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r']) if (I[k]) { if (this.cast(k, I)) break; }
+      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r', 'g']) if (I[k]) { if (this.cast(k, I)) break; }
     }
     const A = this.act; if (!A) return; A.t += dt;
     if (A.type === 'atk') {
@@ -455,7 +498,7 @@ class Fighter {
     }
   }
   cast(k, I) {
-    const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
+    const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (d.air && this.grounded) { if (this === M.p) Net.toast('CRESCENT KICK: use it while in the air'); return false; } if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
     this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false };
     if (d.anim === 'sweep') { this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI; }
     if (this === M.p && Net.on) Net.send({ t: 'cast', i: this.act.i || 0, k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
@@ -467,7 +510,7 @@ class Fighter {
     const a = this.act; let maxS = CFG.run, wx = I.mx, wz = I.mz, mv = Math.hypot(wx, wz);
     if (a && a.type === 'cast') maxS *= a.def.slow == null ? 0.4 : a.def.slow; if (a && a.type === 'atk') maxS *= 0.6;
     if (this.stunT > 0 || M.st !== 'fight') { wx = 0; wz = 0; }
-    const ghost = a && (a.type === 'dash' || a.type === 'jet'), riding = a && a.type === 'ride';
+    const cdef = a && a.type === 'cast' ? a.def : null, hov = !!(cdef && cdef.hover), fly = !!(cdef && cdef.flight), ghost = (a && (a.type === 'dash' || a.type === 'jet')) || hov || fly, riding = a && a.type === 'ride';
     if (this.mantle) { this.mantleStep(dt); return; }
     if (this.cling) { this.clingStep(dt, I); return; }
     const gl = this.glideT > 0 && !this.grounded; if (gl) { this.glideT -= dt; maxS *= 1.25; } else if (this.grounded) this.glideT = 0;
@@ -476,6 +519,11 @@ class Fighter {
     if (a && a.type === 'dash') { this.vx = a.dx * CFG.dashSpd; this.vz = a.dz * CFG.dashSpd; this.vy = Math.max(0, this.vy) * 0.3; }
     else if (a && a.type === 'jet') { this.vx = a.dir.x * 24; this.vy = a.dir.y * 24; this.vz = a.dir.z * 24; }
     else if (riding) { this.vx = a.dx * 21; this.vz = a.dz * 21; this.vy = Math.max(this.vy, 0) * 0.3; }
+    else if (fly) { // SKY FLIGHT: fly where you look. Forward + look up = climb, look down = dive; WASD strafes; jump = lift
+      const S = 17, fw = I.fwdIntent ? 1 : 0, tvx = wx * S, tvz = wz * S, tvy = (fw ? clamp(I.aimDir.y, -0.8, 0.95) * S * 1.05 : Math.sin(G.t * 2.4) * 0.9) + (I.jump ? 6 : 0), kk = 1 - Math.exp(-6 * dt);
+      this.vx += (tvx - this.vx) * kk; this.vz += (tvz - this.vz) * kk; this.vy += (tvy - this.vy) * kk;
+    }
+    else if (hov) { const kk = 1 - Math.exp(-9 * dt); this.vx *= 1 - kk; this.vz *= 1 - kk; this.vy += (0 - this.vy) * kk; } // hang in the air
     else {
       const tx = wx * maxS, tz = wz * maxS, k = (this.stunT > 0 ? 12 : (this.grounded ? CFG.accel * slick : (gl ? CFG.airAccel * 2 : CFG.airAccel))); let dvx = tx - this.vx, dvz = tz - this.vz; const dl = Math.hypot(dvx, dvz), step = k * dt;
       if (dl > step) { dvx *= step / dl; dvz *= step / dl; } this.vx += dvx; this.vz += dvz;
@@ -571,7 +619,7 @@ function aiIntent(f, foe, dt) {
   const dx = foe.x - f.x, dz = foe.z - f.z, dist = Math.hypot(dx, dz) || 0.001, ang = Math.atan2(dx, dz), fx = dx / dist, fz = dz / dist, sx = -fz, sz = fx;
   ai.t -= dt; if (ai.t <= 0) { ai.t = D.react * rnd(1.2, 3.2); if (Math.random() < 0.6) ai.str = -ai.str; }
   ai.hold -= dt; ai.jumpT -= dt;
-  const I = { mx: 0, mz: 0, faceYaw: ang, jump: false, dash: false, lmb: false, rmb: false, q: false, e: false, c: false, f: false, r: false, fwdIntent: true, aimDir: V3(), aimPt: V3() };
+  const I = { mx: 0, mz: 0, faceYaw: ang, jump: false, dash: false, lmb: false, rmb: false, q: false, e: false, c: false, f: false, r: false, g: false, fwdIntent: true, aimDir: V3(), aimPt: V3() };
   const mvF = dist > 3.0 ? 1 : (dist < 1.6 ? -0.5 : 0.1), mvS = ai.str * (dist < 10 ? 0.55 : 0.15);
   I.mx = fx * mvF + sx * mvS; I.mz = fz * mvF + sz * mvS;
   const spdNow = Math.hypot(f.vx, f.vz); ai.blk = (spdNow < 1.2 && f.grounded && !f.act && f.stunT <= 0) ? ai.blk + dt : 0;
@@ -584,6 +632,9 @@ function aiIntent(f, foe, dt) {
   if (can) {
     if (dist < 2.7 && Math.random() < D.aggr * dt * 5) ai.hold = 0.55;
     if (ai.hold > 0 && dist < 3.6) I.lmb = true;
+    else if ((f.el === 'water' || f.el === 'earth') && dist < 3.8 && ready('g') && Math.random() < D.abil * dt * 1.1) I.g = true;
+    else if (f.el === 'fire' && !f.grounded && dist > 3 && dist < 22 && ready('g') && Math.random() < D.abil * dt * 1.6) I.g = true;
+    else if (f.el === 'fire' && f.grounded && dist > 5 && dist < 20 && ready('g') && Math.random() < D.abil * dt * 0.5) I.jump = true;
     else if (dist > 4 && ready('rmb') && Math.random() < D.abil * dt * 1.8) I.rmb = true;
     else if (f.el === 'wind' && dist < 5 && ready('q') && Math.random() < D.abil * dt * 0.9) I.q = true;
     else if (dist > 3 && dist < 14 && ready('q') && Math.random() < D.abil * dt * 0.7) I.q = true;
