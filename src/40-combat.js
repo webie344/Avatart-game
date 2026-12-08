@@ -10,12 +10,29 @@ const GCONE = new THREE.ConeGeometry(1, 1, 6, 1);
 const ICEMAT = () => new THREE.MeshToonMaterial({ color: '#bfe9ff', gradientMap: gradTex(), emissive: new THREE.Color('#2a6a9a'), transparent: true, opacity: 0.88 });
 function addTemp(g) { W.scene.add(g); M.temp.push(g); return g; }
 function dropTemp(g) { W.scene.remove(g); const i = M.temp.indexOf(g); if (i >= 0) M.temp.splice(i, 1); }
-function makeVortex(r, h, levels, op) {
-  const g = new THREE.Group();
-  for (let i = 0; i < levels; i++) { const m = new THREE.Mesh(GV, AMAT(op || 0.28)), k = (i + 1) / levels, rr = r * (0.3 + 0.7 * k); m.rotation.x = Math.PI; m.scale.set(rr, h / levels * 1.15, rr); m.position.y = h * (i + 0.5) / levels; m.rotation.y = i * 0.7; g.add(m); }
+function makeVortex(r, h, levels, op, col) { // funnel of curling air streaks: helical ribbons that widen upward, spun by spinVortex
+  const g = new THREE.Group(), n = levels * 3 + 4, o = op || 0.3;
+  for (let i = 0; i < n; i++) {
+    const ph = (i / n) * Math.PI * 2, turns = 1.6 + (i % 3) * 0.45, wob = 0.78 + 0.3 * ((i * 7) % 5) / 4, pts = [];
+    for (let k = 0; k <= 28; k++) { const t = k / 28, rr = r * (0.18 + 0.82 * Math.pow(t, 0.85)) * wob, an = ph + t * turns * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(an) * rr, t * h, Math.sin(an) * rr)); }
+    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035 * r * (1 + (i % 3) * 0.5), 4, false),
+      new THREE.MeshBasicMaterial({ color: col || (i % 4 === 0 ? '#cfe8ff' : '#ffffff'), transparent: true, opacity: Math.min(0.9, o * 2.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    g.add(m);
+  }
+  const core = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.95, r * 0.2, h, 20, 1, true), new THREE.MeshBasicMaterial({ color: col || '#dfeeff', transparent: true, opacity: o * 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  core.position.y = h / 2; g.add(core);
   return g;
 }
-function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + i * 2.2); }
+function fadeGroup(g, k) { g.traverse((o) => { if (o.material) { if (o.userData.op === undefined) o.userData.op = o.material.opacity; o.material.opacity = o.userData.op * k; } }); }
+function makeWave(w) { // side-profile of a breaking wave, extruded across its width
+  const sh = new THREE.Shape(); sh.moveTo(-1.3, 0); sh.lineTo(-1.3, 0.8); sh.quadraticCurveTo(-0.9, 2.0, 0.1, 2.7); sh.quadraticCurveTo(1.0, 3.1, 1.5, 2.6); sh.quadraticCurveTo(1.7, 2.1, 1.1, 2.0);
+  sh.quadraticCurveTo(0.7, 2.2, 0.55, 1.7); sh.quadraticCurveTo(0.45, 0.9, 0.7, 0); sh.lineTo(-1.3, 0);
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false, curveSegments: 10 }); geo.translate(0, 0, -w / 2);
+  const g = new THREE.Group(), m = new THREE.Mesh(geo, WMAT(0.7)); m.rotation.y = -Math.PI / 2; g.add(m);
+  const foam = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, wireframe: true, fog: false })); foam.rotation.y = -Math.PI / 2; foam.scale.set(1.04, 1.04, 1.04); g.add(foam);
+  return g;
+}
+function spinVortex(g, dt, sp) { const ch = g.children || []; for (let i = 0; i < ch.length; i++) ch[i].rotation.y += dt * (sp + (i % 5) * 1.6); }
 
 /* ---------- world collision ---------- */
 function collide(f) {
@@ -215,7 +232,7 @@ const CAST = {
         M.runs.push({ t: 0, dur: 0.6, fn: (u, dt) => {
           const a = Math.random() * TAU; FX.emit(tx + Math.cos(a) * 2.2, 0.15, tz + Math.sin(a) * 2.2, 1, { kind: 'fire', spd: 0.5, dy: 2, size: 0.7 });
           if (!done && (u >= 0.999 || (u + dt / 0.6) >= 1)) {
-            done = true; for (let k = 0; k < 9; k++) FX.emit(tx, 0.4 + k * 0.75, tz, 7, { kind: 'fire', spd: 2.5, spread: 0.7, dy: 7, size: 2.1, jit: 1.5, life: 1.3 });
+            done = true; const col = makeVortex(1.5, 8, 5, 0.4, '#ff8a1f'); col.position.set(tx, 0, tz); addTemp(col); M.runs.push({ t: 0, dur: 1.2, fn: (u2) => { const k2 = Math.min(1, u2 * 6); col.scale.set(1 - 0.35 * u2, k2, 1 - 0.35 * u2); spinVortex(col, 1 / 60, 6); fadeGroup(col, u2 > 0.6 ? (1 - u2) / 0.4 : 1); FX.emit(tx, 0.5 + Math.random() * 6, tz, 2, { kind: 'fire', spd: 1.2, spread: 0.5, dy: 3, size: 1.2, jit: 1.2 }); if (u2 >= 1) dropTemp(col); } }); for (let k = 0; k < 9; k++) FX.emit(tx, 0.4 + k * 0.75, tz, 7, { kind: 'fire', spd: 2.5, spread: 0.7, dy: 7, size: 2.1, jit: 1.5, life: 1.3 });
             FX.emit(tx, 1.2, tz, 3, { kind: 'glow', size: 3.2 }); FX.ring(tx, 0.1, tz, 0.5, 4.5, 0.5, '#ffb02e'); G.shake = Math.max(G.shake, 0.6); Snd.play('big');
             if (foe && !foe.ko && !foe.rag.on && Math.hypot(foe.x - tx, foe.z - tz) < 2.5 && foe.y < 3) foe.hurt(f, 24, (foe.x - tx) * 3, (foe.z - tz) * 3, { up: 12, heavy: true });
           }
@@ -244,11 +261,11 @@ const CAST = {
     f: { name: 'TSUNAMI', cost: 40, cd: 11, anim: 'slam', dur: 0.7, fire: 0.3, slow: 0.2,
       go(f) {
         const [dx, dz] = fwdOf(f.face), ox = f.x + dx * 1.8, oz = f.z + dz * 1.8, foe = foeOf(f); let hit = false;
-        const g = new THREE.Group(), body = new THREE.Mesh(GB, WMAT(0.62)), crest = new THREE.Mesh(GB, AMAT(0.5)); body.scale.set(6, 2.0, 1.6); body.position.y = 1.0; crest.scale.set(6, 0.5, 2.0); crest.position.set(0, 2.1, 0.3); g.add(body); g.add(crest); g.position.set(ox, 0, oz); g.rotation.y = Math.atan2(dx, dz); addTemp(g);
+        const g = makeWave(6.4); g.position.set(ox, 0, oz); g.rotation.y = Math.atan2(dx, dz); addTemp(g);
         Snd.play('water'); G.shake = Math.max(G.shake, 0.5);
         M.runs.push({ t: 0, dur: 0.85, fn: (u) => {
           const d = u * 22, px = ox + dx * d, pz = oz + dz * d; g.position.set(px, 0, pz);
-          FX.emit(px, 1.9, pz, 4, { kind: 'water', spd: 2.5, dy: 2, size: 1.5, jit: 5 }); FX.emit(px, 0.6, pz, 2, { kind: 'drop', spd: 4, dy: 4, jit: 5 });
+          FX.emit(px + dx * 0.9, 2.6, pz + dz * 0.9, 5, { kind: 'water', spd: 2.5, dy: 2, size: 1.2, jit: 5 }); g.position.y = Math.sin(u * 40) * 0.05; fadeGroup(g, u > 0.8 ? (1 - u) * 5 : 1); FX.emit(px, 0.6, pz, 2, { kind: 'drop', spd: 4, dy: 4, jit: 5 });
           if (!hit && foe && !foe.ko && !foe.rag.on) { const rx = foe.x - px, rz = foe.z - pz, along = rx * dx + rz * dz, lat = Math.abs(rx * dz - rz * dx); if (Math.abs(along) < 1.9 && lat < 3.4 && foe.y < 2.2) { hit = true; foe.hurt(f, 20, dx * 18, dz * 18, { up: 7, heavy: true }); } }
           if (u >= 1) dropTemp(g);
         } });
