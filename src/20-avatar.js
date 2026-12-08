@@ -359,7 +359,10 @@ class Avatar {
     const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
-    for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * dt; S[i] += V[i] * dt; }
+    // sub-stepped so the stiff 'fast move' springs stay stable at any frame rate (one big step per frame blew the thighs up to 1e11 during punches/kicks/lunges and the body vanished)
+    const nSub = clamp(Math.ceil(dt * w / 0.35), 1, 16), hs = dt / nSub;
+    for (let sI = 0; sI < nSub; sI++) for (let i = 0; i < NP; i++) { const j = i >= K_HY ? 0 : (i / 3) | 0, wj = w * WJ[j], zj = z * ZJ[j], a = wj * wj * (T[i] - S[i]) - 2 * zj * wj * V[i]; V[i] += a * hs; S[i] += V[i] * hs; }
+    for (let i = 0; i < NP; i++) if (!(Math.abs(S[i]) < 8) || !(Math.abs(V[i]) < 400)) { S[i] = T[i]; V[i] = 0; } // runaway / NaN guard
     for (const n of JN) { const i = IX[n]; this.J[n].rotation.set(S[i], S[i + 1], S[i + 2]); }
     this.J.hips.position.y = 0.94 + S[K_HY];
     if (this.flash > 0) this.flash -= dt;

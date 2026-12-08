@@ -21,7 +21,7 @@ function loadRemy() {
 }
 function makeAvatar(look) { if (REMY.ok) { try { return new RemyAvatar(look); } catch (e) { console.error(e); } } return new Avatar(look); }
 
-const _rq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Quaternion()), _rv = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), _rDown = new THREE.Vector3(0, -1, 0);
+const _rq = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(() => new THREE.Quaternion()), _rv = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()), _rDown = new THREE.Vector3(0, -1, 0); const _rZ = new THREE.Vector3(0, 0, 1);
 class RemyAvatar {
   constructor(look) {
     this.look = look; this.root = new THREE.Group(); this.proc = new Avatar(look); this.flash = 0; this.snap = false; this.mats = [];
@@ -43,13 +43,13 @@ class RemyAvatar {
     this.hipOff = this.PB[this.ix.Hips].y - 0.94; this.ankleH = Math.min(this.PB[this.ix.LeftFoot].y, this.PB[this.ix.RightFoot].y); this.toeH = this.PB[this.ix.LeftToeBase].y;
     // fists: curl every finger toward the palm (palms face down in the T-pose)
     this.curl = D.bones.map(() => new THREE.Quaternion());
-    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [1.0, 1.0, 0.8] };
+    const FING = { Index: [1.15, 1.35, 1.0], Middle: [1.2, 1.4, 1.0], Ring: [1.25, 1.4, 1.0], Pinky: [1.3, 1.4, 1.0], Thumb: [0.06, 0.87, 0.55] };
     for (const r of ['Left', 'Right']) for (const f in FING) for (let k = 1; k <= 3; k++) {
       const n = r + 'Hand' + f + k, nx = r + 'Hand' + f + (k + 1); if (this.ix[n] == null || this.ix[nx] == null) continue;
       const i = this.ix[n], d = dir(n, nx);
-      // fingers curl straight down into the palm; the thumb folds ACROSS the palm toward the pinky side (down + pinky direction)
+      // fingers curl straight down into the palm; the thumb tucks over the curled index/middle fingers (pinky side + along the fingers)
       let tgt = _rDown;
-      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(_rDown, 0.55).addScaledVector(pk, 0.85).normalize(); }
+      if (f === 'Thumb') { const pk = dir(r + 'HandIndex1', r + 'HandPinky1'), mf = dir(r + 'Hand', r + 'HandMiddle1'); pk.addScaledVector(mf, -pk.dot(mf)).normalize(); tgt = new THREE.Vector3().addScaledVector(pk, 0.97).addScaledVector(mf, 1.0).normalize(); } // thumb lies over the curled index/middle fingers (fitted to the real mesh)
       const ax = new THREE.Vector3().crossVectors(d, tgt).normalize().applyQuaternion(this.QB[i].clone().invert());
       this.curl[i].setFromAxisAngle(ax, FING[f][k - 1]);
     }
@@ -79,22 +79,17 @@ class RemyAvatar {
       }
     }
     this.cn = null; this.ct = 0; this.bw = 0; this.pin = 0; this.lowAvg = 0;
-    // sole probes: heel / ball / toe-tip points taken from the real shoe mesh (stored in bone space), so the foot pin uses the true bottom of the shoe
-    this.soles = [];
+    // sole probes: ~100 real points across the shoe soles (skinned every frame), so the foot pin plants the TRUE lowest part of the shoe, not just the ankle/toe joints
+    this.soleV = []; this.soleB = []; this.yRow = {}; this.inv = inv; this._skm = new THREE.Matrix4();
     { const sh = D.meshes.find((m) => m.name === 'Shoes');
       if (sh) {
-        const n = sh.n, sp = new Float32Array(bin, sh.pos, n * 3), sw = new Uint8Array(bin, sh.sw, n * 4), si = new Uint8Array(bin, sh.si, n * 4); let minY = 1e9;
+        const n = sh.n, sp = new Float32Array(bin, sh.pos, n * 3), sw = new Uint8Array(bin, sh.sw, n * 4), si = new Uint8Array(bin, sh.si, n * 4), used = new Set(); let minY = 1e9, c = 0;
         for (let k = 0; k < n; k++) minY = Math.min(minY, sp[k * 3 + 1]);
-        for (const side of [1, -1]) {
-          const sole = []; let hz = 1e9, tz = -1e9;
-          for (let k = 0; k < n; k++) if (sp[k * 3 + 1] < minY + 0.02 && sp[k * 3] * side > 0) { sole.push(k); hz = Math.min(hz, sp[k * 3 + 2]); tz = Math.max(tz, sp[k * 3 + 2]); }
-          if (!sole.length) continue;
-          const near = (zt) => { let b = sole[0]; for (const k of sole) if (Math.abs(sp[k * 3 + 2] - zt) < Math.abs(sp[b * 3 + 2] - zt)) b = k; return b; };
-          for (const k of [near(hz), near(hz + (tz - hz) * 0.7), near(tz)]) {
-            let bi = si[k * 4], bw = sw[k * 4]; for (let j = 1; j < 4; j++) if (sw[k * 4 + j] > bw) { bw = sw[k * 4 + j]; bi = si[k * 4 + j]; }
-            this.soles.push({ bi, lp: new THREE.Vector3(sp[k * 3], sp[k * 3 + 1], sp[k * 3 + 2]).applyMatrix4(inv[bi]), y0: sp[k * 3 + 1] });
-          }
+        for (let k = 0; k < n; k++) if (sp[k * 3 + 1] < minY + 0.03 && (c++ % 5) === 0) {
+          const bi = [], w = []; for (let j = 0; j < 4; j++) if (sw[k * 4 + j] > 0) { bi.push(si[k * 4 + j]); w.push(sw[k * 4 + j] / 255); used.add(si[k * 4 + j]); }
+          this.soleV.push({ x: sp[k * 3], y: sp[k * 3 + 1], z: sp[k * 3 + 2], b: bi, w });
         }
+        this.soleB = [...used]; for (const bi of this.soleB) this.yRow[bi] = [0, 0, 0, 0];
       } }
     const blob = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false })); blob.rotation.x = -Math.PI / 2; blob.position.y = 0.03; this.root.add(blob); this.blob = blob;
   }
@@ -116,6 +111,13 @@ class RemyAvatar {
     for (const s of ['L', 'R']) {
       const r = this.sideOf[s], aim = (bone, from, to, scale) => { J[from].getWorldPosition(v1); J[to].getWorldPosition(v2); dU.subVectors(v2, v1).normalize(); rU.setFromUnitVectors(this.dB[r + bone], dU); put(ix[r + bone], t1.copy(rU).multiply(QB[ix[r + bone]])); return rU; };
       aim('Arm', 'ua' + s, 'fa' + s); const rf = aim('ForeArm', 'fa' + s, 'h' + s); put(ix[r + 'Hand'], t1.copy(rf).multiply(QB[ix[r + 'Hand']]));
+      // wrist roll: aiming alone gives the hand no twist, so in guard/punch poses the palm faced the wrong way (thumbs out sideways, fingers 'backwards').
+      // Take the hand's full orientation from the hidden rig (arms-down there, T-pose here -> rotate by 90deg), and share the twist between forearm and wrist.
+      { dF.copy(dU); const hn = ix[r + 'Hand'], sg = this.PB[hn].x > 0 ? 1 : -1; J['h' + s].getWorldQuaternion(dQ);
+        dS.setFromAxisAngle(_rZ, -sg * Math.PI / 2).premultiply(dQ).multiply(QB[hn]);
+        dC.copy(t1.copy(rf).multiply(QB[hn])).invert().premultiply(dS); if (dC.w < 0) dC.set(-dC.x, -dC.y, -dC.z, -dC.w);
+        const tw = 2 * Math.atan2(dC.x * dF.x + dC.y * dF.y + dC.z * dF.z, dC.w);
+        if (isFinite(tw) && dS.x === dS.x && dS.w === dS.w) { rF.setFromAxisAngle(dF, tw * 0.5); put(ix[r + 'ForeArm'], t1.copy(rF).multiply(rf).multiply(QB[ix[r + 'ForeArm']])); put(hn, dS); } }
       aim('UpLeg', 'th' + s, 'sh' + s); aim('Leg', 'sh' + s, 'ft' + s);
       J['ft' + s].getWorldQuaternion(dQ); put(ix[r + 'Foot'], t1.copy(dQ).multiply(QB[ix[r + 'Foot']]));
     }
@@ -125,7 +127,7 @@ class RemyAvatar {
       if (!set[i]) { W[i].copy(p >= 0 ? W[p] : t1.identity()).multiply(t2.copy(this.LQ[i]).multiply(this.curl[i])); }
       this.RL[i].copy(p >= 0 ? t1.copy(W[p]).invert() : t1.identity()).multiply(W[i]);
     }
-    J.hips.getWorldPosition(v3); const hx = v3.x, hy = v3.y + this.hipOff, hz = v3.z;
+    J.hips.getWorldPosition(v3); const hx = v3.x, hy = v3.y + this.hipOff - P.pin, hz = v3.z; // minus the hidden rig's own foot-pin: Remy plants her own feet below, and the two pins fought (Remy's saturated at its 0.5 m clamp while running)
     // real clip override
     const cname = remyClipFor(st), clip = cname && REMY.clips[cname];
     if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 14); } else this.bw = Math.max(0, this.bw - dt * 8);
@@ -137,7 +139,7 @@ class RemyAvatar {
         const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
       }
       // clip hip height is only a small offset on top of physics: the roll/landing clips start 1.9-2.3 m up or dip to 0.12 m, which threw the body out of view
-      const hp = REMY_NOY[this.cn] ? null : c.pos.Hips; if (hp) hyC = lerp(hy, hy + clamp(lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a) - 0.95, -0.5, 0.12), this.bw);
+      const hp = REMY_NOY[this.cn] ? null : c.pos.Hips; if (hp) hyC = lerp(hy, hy + clamp(lerp(hp[f0 * 3 + 1], hp[f1 * 3 + 1], a) - 0.95, -0.3, 0.12), this.bw);
     }
     for (let i = 0; i < nb; i++) { const q = this.RL[i]; if (!(q.x === q.x && q.y === q.y && q.z === q.z && q.w === q.w)) q.copy(this.LQ[i]); this.bones[i].quaternion.copy(q); }
     const hb = this.bones[ix.Hips]; if (!isFinite(hx + hyC + hz)) { this.proc.snap = true; return; } hb.position.set(hx, hyC, hz);
@@ -147,7 +149,10 @@ class RemyAvatar {
     if (pinOk) {
       const rp = this.root.position.y, fl = this.bones[ix.LeftFoot].getWorldPosition(v1).y, fr = this.bones[ix.RightFoot].getWorldPosition(v2).y, tl = this.bones[ix.LeftToeBase].getWorldPosition(v3).y, tr = this.bones[ix.RightToeBase].getWorldPosition(dU).y;
       let low = Math.min(fl - this.ankleH, fr - this.ankleH, tl - this.toeH, tr - this.toeH) - rp;
-      if (this.soles.length) { low = 1e9; for (const so of this.soles) { v3.copy(so.lp).applyMatrix4(this.bones[so.bi].matrixWorld); low = Math.min(low, v3.y - so.y0); } low -= rp; }
+      if (this.soleV.length) {
+        const km = this._skm; for (const bi of this.soleB) { km.multiplyMatrices(this.bones[bi].matrixWorld, this.inv[bi]); const e = km.elements, r = this.yRow[bi]; r[0] = e[1]; r[1] = e[5]; r[2] = e[9]; r[3] = e[13]; }
+        low = 1e9; for (const v of this.soleV) { let y = 0; for (let j = 0; j < v.b.length; j++) { const r = this.yRow[v.b[j]]; y += v.w[j] * (r[0] * v.x + r[1] * v.y + r[2] * v.z + r[3]); } if (y < low) low = y; } low -= rp;
+      }
       this.pin = isFinite(low) ? clamp(-low, -0.5, 0.5) : 0;
     } else this.pin = damp(this.pin, 0, 10, dt);
     hb.position.y = hyC + this.pin; this.root.updateMatrixWorld(true);
