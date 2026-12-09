@@ -16,7 +16,7 @@ const V3 = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const norm3 = (v) => { const l = Math.hypot(v.x, v.y, v.z) || 1; v.x /= l; v.y /= l; v.z /= l; return v; };
 
 const CFG = {
-  VERSION: '0.9.8',
+  VERSION: '0.9.11',
   HX: 34, HZ: 22,            // arena half size (68 x 44 m hall)
   gravity: 34, fallMax: 38, glideG: 0.22,
   run: 11.2, accel: 80, airAccel: 36, jumpV: 12.4, airJumps: 1,

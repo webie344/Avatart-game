@@ -6,7 +6,7 @@ const GV = new THREE.ConeGeometry(1, 1, 18, 1, true), GTOR = new THREE.TorusGeom
 const WMAT = (op) => new THREE.MeshBasicMaterial({ color: '#6cc4ff', transparent: true, opacity: op || 0.6, side: THREE.DoubleSide, depthWrite: false });
 const AMAT = (op) => new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: op || 0.3, side: THREE.DoubleSide, depthWrite: false });
 const ELS = ['earth', 'fire', 'water', 'wind'];
-const GCONE = new THREE.ConeGeometry(1, 1, 6, 1);
+const GCONE = new THREE.ConeGeometry(1, 1, 6, 1), GSP = new THREE.CylinderGeometry(0.2, 0.58, 1, 5, 1); // GSP: tapered faceted rock shard
 const ICEMAT = () => new THREE.MeshToonMaterial({ color: '#bfe9ff', gradientMap: gradTex(), emissive: new THREE.Color('#2a6a9a'), transparent: true, opacity: 0.88 });
 function addTemp(g) { W.scene.add(g); M.temp.push(g); return g; }
 function dropTemp(g) { W.scene.remove(g); const i = M.temp.indexOf(g); if (i >= 0) M.temp.splice(i, 1); }
@@ -89,8 +89,13 @@ function updateProjs(dt) {
 
 /* ---------- solid constructions: rock spires, rock/water slabs ---------- */
 function addSpire(owner, x, z, h, w, hp, life, o) {
-  o = o || {}; const g = new THREE.Group(), body = solid(GK, toonMat('#7b7771'), w, h, w, 0.06), side = solid(GK, toonMat('#8f8a82'), w * 0.55, h * 0.6, w * 0.55, 0.05), side2 = solid(GK, toonMat('#6e6a64'), w * 0.4, h * 0.45, w * 0.4, 0.05);
-  body.position.y = h / 2; side.position.set(w * 0.55, h * 0.3, w * 0.2); side.rotation.z = -0.25; side2.position.set(-w * 0.45, h * 0.22, -w * 0.25); side2.rotation.z = 0.3; g.add(body); g.add(side); g.add(side2); g.position.set(x, 0, z); g.scale.y = 0.01; W.scene.add(g);
+  o = o || {}; const g = new THREE.Group(), cols = ['#7b7771', '#8f8a82', '#6e6a64', '#85807a'], sh = (c, sx, sy, sz, px, py, pz, rz, ry) => { const m = solid(GSP, toonMat(c), sx, sy, sz, 0.06); m.position.set(px, py, pz); m.rotation.set(0, ry || 0, rz || 0); g.add(m); return m; };
+  // reference look: a tall main shard with 3 shorter jagged shards leaning off it, flat-shaded grey
+  sh(cols[0], w * 1.1, h, w * 1.1, 0, h / 2, 0, (Math.random() - 0.5) * 0.12, Math.random() * 3);
+  sh(cols[1], w * 0.7, h * 0.66, w * 0.7, w * 0.62, h * 0.33, w * 0.2, -0.3, Math.random() * 3);
+  sh(cols[2], w * 0.6, h * 0.52, w * 0.6, -w * 0.55, h * 0.26, -w * 0.28, 0.34, Math.random() * 3);
+  sh(cols[3], w * 0.5, h * 0.4, w * 0.5, w * 0.12, h * 0.2, -w * 0.62, -0.18, Math.random() * 3);
+  g.position.set(x, 0, z); g.scale.y = 0.01; W.scene.add(g);
   let coll = null; if (!o.noColl) { const half = w * 0.8; coll = addColl(x, z, half * 2, half * 2, 0, g); coll.hp = hp; coll.owner = owner; }
   const s = { g, coll, h, life, rise: 0, speed: o.speed || 9, owner, flash: 0, el: 'earth' }; M.spires.push(s);
   const foe = foeOf(owner);
@@ -196,18 +201,18 @@ const CAST = {
     r: scythe('STONE SCYTHE', 'earth'),
     g: boxing('STONE BARRAGE', 'earth'),
     rmb: { name: 'BOULDER KICK', cost: 12, cd: 1.3, anim: 'sweep', dur: 0.5, fire: 0.24, slow: 0.35,
-      go(f, I) { const [fx, fz] = fwdOf(f.face), d = I.aimDir; spawnProj({ owner: f, kind: 'rock', x: f.x + fx * 0.9, y: f.y + 0.9, z: f.z + fz * 0.9, dx: d.x, dy: d.y, dz: d.z, spd: 44, g: 6, r: 0.62, dmg: 15, kb: 13, up: 3, heavy: true, splash: 1.8, life: 2 }); fxEl('earth', f.x + fx, f.y + 0.3, f.z + fz, 8, 5, 1); Snd.play('whoosh'); G.shake = Math.max(G.shake, 0.2); } },
+      go(f, I) { const [fx, fz] = fwdOf(f.face), d = I.aimDir; const big = f.act && f.act.i === 2, hp = big ? f.handPos('R') : null; spawnProj({ owner: f, kind: 'rock', x: big ? hp.x : f.x + fx * 0.9, y: big ? hp.y : f.y + 0.9, z: big ? hp.z : f.z + fz * 0.9, dx: d.x, dy: d.y, dz: d.z, spd: big ? 38 : 44, g: 6, r: big ? 0.9 : 0.62, dmg: big ? 21 : 15, kb: big ? 17 : 13, up: 3, heavy: true, splash: big ? 2.4 : 1.8, life: 2 }); fxEl('earth', f.x + fx, f.y + 0.3, f.z + fz, 8, 5, 1); Snd.play('whoosh'); G.shake = Math.max(G.shake, 0.2); } },
     q: { name: 'SPIRE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.62, fire: 0.28, slow: 0.25,
       go(f) { for (let i = -2; i <= 2; i++) { const a = f.face + i * 0.42; addSpire(f, f.x + Math.sin(a) * 3.6, f.z + Math.cos(a) * 3.6, 3.4 - Math.abs(i) * 0.3 + (i === 0 ? 0.5 : 0), 1.0, 45, 9); } FX.ring(f.x, 0.1, f.z, 0.5, 4, 0.4, '#c4b49a'); FX.crack(f.x + Math.sin(f.face) * 3.2, f.z + Math.cos(f.face) * 3.2, 3.6); G.shake = Math.max(G.shake, 0.4); Snd.play('rock'); } },
     e: { name: 'STONE ARMOR', cost: 25, cd: 14, anim: 'armor', dur: 0.55, fire: 0.22, slow: 0.4, go(f) { f.armorT = 7; f.makeArmor(); fxEl('earth', f.x, f.y + 1.0, f.z, 14, 5, 1.2); FX.ring(f.x, f.y + 0.1, f.z, 0.4, 2.6, 0.4, '#c4b49a'); G.shake = Math.max(G.shake, 0.3); Snd.play('rock'); } },
-    c: { name: 'ROCK RISE', cost: 20, cd: 9, anim: 'raise', dur: 0.45, fire: 0.16, slow: 0.2, go(f) { addSlab(f, f.x, f.z, 3.2, 3.2, 2.4, 70, 6, 'rock'); G.shake = Math.max(G.shake, 0.3); } },
+    c: { name: 'ROCK RISE', cost: 20, cd: 9, anim: 'lift', dur: 0.7, fire: 0.4, slow: 0.2, go(f) { addSlab(f, f.x, f.z, 3.2, 3.2, 2.4, 70, 6, 'rock'); fxEl('earth', f.x, f.y + 0.2, f.z, 30, 7, 1.5); FX.ring(f.x, f.y + 0.1, f.z, 0.5, 3.4, 0.45, '#c4b49a'); FX.crack(f.x, f.z, 3.2); G.shake = Math.max(G.shake, 0.4); Snd.play('rock'); } },
     f: { name: 'QUAKE WAVE', cost: 40, cd: 11, anim: 'slam', dur: 0.7, fire: 0.3, slow: 0.2,
       go(f) {
         const [dx, dz] = fwdOf(f.face), ox = f.x + dx * 1.6, oz = f.z + dz * 1.6; let hit = false, next = 0; const foe = foeOf(f); Snd.play('big'); G.shake = Math.max(G.shake, 0.5);
         M.runs.push({ t: 0, dur: 0.65, fn: (u) => {
           const d = u * 17, px = ox + dx * d, pz = oz + dz * d;
-          if (d >= next) { addSpire(f, px, pz, 1.0, 0.45, 1, 2.2, { noColl: true, speed: 12 }); FX.crack(px, pz, 1.4, 3); next += 1.0; }
-          FX.emit(px, 0.3, pz, 2, { kind: 'dust', spd: 2, dy: 2, size: 1.3 }); FX.chunks(px, 0.2, pz, 1, 4);
+          if (d >= next) { addSpire(f, px, pz, 1.0, 0.45, 1, 2.2, { noColl: true, speed: 12 }); if ((Math.round(next) & 1) === 0) for (const sd of [-0.95, 0.95]) addSpire(f, px - dz * sd, pz + dx * sd, 0.65, 0.34, 1, 2.0, { noColl: true, speed: 12 }); FX.crack(px, pz, 1.4, 3); next += 1.0; }
+          FX.emit(px, 0.3, pz, 2, { kind: 'dust', spd: 2, dy: 2, size: 1.3 }); FX.chunks(px, 0.2, pz, 4, 4); for (const sd of [-0.8, 0.8]) FX.chunks(px - dz * sd, 0.15, pz + dx * sd, 2, 3, '#a39373'); // rock carpet: chunks on both sides of the wave
           if (!hit && foe && !foe.ko && !foe.rag.on && Math.hypot(foe.x - px, foe.z - pz) < 1.9 && foe.y < 2.2) { hit = true; foe.hurt(f, 18, dx * 7, dz * 7, { up: 10, heavy: true }); }
         } });
       } },
@@ -216,6 +221,7 @@ const CAST = {
     names: ['FIRE FIST', 'FIREBALL', 'FLAME STREAM', 'LIGHTNING', 'FIRE JET', 'FIRE PILLAR', 'FLAME SCYTHE'],
     r: scythe('FLAME SCYTHE', 'fire'),
     g: { name: 'CRESCENT KICK', cost: 30, cd: 8, anim: 'crescent', dur: 2.0, fire: 0.95, slow: 0, air: true, hover: true,
+      pretick(f, dt, a) { a.rg = (a.rg || 0) - dt; if (a.rg <= 0 && a.t > 0.3) { a.rg = 0.16; FX.ring(f.x, f.y + 0.9, f.z, 0.5, 1.7, 0.3, '#ffb347'); FX.emit(f.x, f.y + 0.9, f.z, 1, { kind: 'fire', spd: 2.5, spread: 0.5, size: 0.7, life: 0.4 }); } },
       go(f, I) {
         const d = I.aimDir, h = f.swingPos(); Snd.play('fire'); G.shake = Math.max(G.shake, 0.45); G.hitstop = Math.max(G.hitstop, 0.04);
         spawnProj({ owner: f, kind: 'crescent', el: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 44, r: 1.3, dmg: 20, kb: 14, up: 6, heavy: true, splash: 2.1, life: 1.2 });
@@ -224,18 +230,19 @@ const CAST = {
       },
       tick(f, dt, a) { f.face = dampAng(f.face, f.I.faceYaw, 12, dt); for (const s of ['ftL', 'ftR']) { const h = f.av.wp(s); FX.emit(h.x, h.y, h.z, 1, { kind: 'fire', spd: 0.5, dy: 1.2, size: 0.9, life: 0.6 }); } } },
     rmb: { name: 'FIREBALL', cost: 14, cd: 1.2, anim: 'sweep', dur: 0.38, fire: 0.16, slow: 0.4,
-      go(f, I) { const h = f.swingPos(), d = I.aimDir; spawnProj({ owner: f, kind: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 40, r: 0.55, dmg: 13, kb: 10, up: 2, splash: 2.4, life: 2.2 }); Snd.play('fire'); } },
+      go(f, I) { const h = f.swingPos(), d = I.aimDir; const big = f.act && f.act.i === 2; spawnProj({ owner: f, kind: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: big ? 36 : 40, r: big ? 0.8 : 0.55, dmg: big ? 19 : 13, kb: big ? 14 : 10, up: 2, splash: big ? 3.2 : 2.4, life: 2.2 }); Snd.play('fire'); } },
     q: { name: 'FLAME STREAM', cost: 30, cd: 8, anim: 'stream', dur: 1.3, fire: 0.22, slow: 0.55, channel: true,
       go() { Snd.play('fire'); },
       tick(f, dt, a, foe) {
-        const I = f.I, d = I.aimDir, h = f.handPos('R'); a.acc = (a.acc || 0) + dt;
-        FX.emit(h.x, h.y, h.z, 4, { kind: 'fire', spd: 1.4, dx: d.x * 15, dy: d.y * 15, dz: d.z * 15, size: 1.5, jit: 0.3, life: 0.95 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'ember', spd: 2, dx: d.x * 12, dy: d.y * 12, dz: d.z * 12 });
+        const I = f.I, d = I.aimDir, h = f.handPos('R'), hL = f.handPos('L'); a.acc = (a.acc || 0) + dt;
+        FX.emit(h.x, h.y, h.z, 3, { kind: 'fire', spd: 1.4, dx: d.x * 15, dy: d.y * 15, dz: d.z * 15, size: 1.5, jit: 0.3, life: 0.95 }); FX.emit(hL.x, hL.y, hL.z, 3, { kind: 'fire', spd: 1.4, dx: d.x * 15, dy: d.y * 15, dz: d.z * 15, size: 1.5, jit: 0.3, life: 0.95 }); FX.emit(h.x, h.y, h.z, 1, { kind: 'ember', spd: 2, dx: d.x * 12, dy: d.y * 12, dz: d.z * 12 });
         if (a.acc >= 0.07) {
           a.acc = 0; const hl = Math.hypot(d.x, d.z) || 1, ux = d.x / hl, uz = d.z / hl, rx = foe.x - f.x, rz = foe.z - f.z, along = rx * ux + rz * uz, perp = Math.abs(rx * uz - rz * ux);
           if (!foe.ko && !foe.rag.on && along > 0.5 && along < 11 && perp < 1.0 + 0.1 * along) foe.hurt(f, 2.4, ux * 2.5, uz * 2.5, { stun: 0, keep: true, gain: 0.5 });
         }
       } },
-    e: { name: 'LIGHTNING', cost: 30, cd: 8, anim: 'charge', dur: 0.95, fire: 0.5, slow: 0.25, charge: true,
+    e: { name: 'LIGHTNING', cost: 30, cd: 8, anim: 'spell', dur: 1.0, fire: 0.74, slow: 0.25, charge: true,
+      pretick(f, dt, a) { if (a.t < 0.74) { a.sp = (a.sp || 0) + dt; const k = Math.min(1, a.t / 0.5); if (a.sp > 0.045) { a.sp = 0; const an = a.t * 14, y0 = f.y + 0.2 + ((a.t * 2.6) % 1.5), r = 0.7; FX.bolt(f.x + Math.cos(an) * r, y0, f.z + Math.sin(an) * r, f.x + Math.cos(an + 1.6) * r, y0 + 0.5, f.z + Math.sin(an + 1.6) * r, 0.08, '#9fd0ff', 0.07); } if (!a.ring) { a.ring = 1; FX.ring(f.x, f.y + 0.1, f.z, 0.4, 2.4, 0.5, '#9fd0ff'); } } },
       go(f, I) {
         const h = f.handPos('R'), d = I.aimDir; let R = 30, hit = null; const foe = foeOf(f);
         if (foe && !foe.ko) { const cx = foe.x - h.x, cy = foe.y + 1.1 - h.y, cz = foe.z - h.z, al = cx * d.x + cy * d.y + cz * d.z, px = cx - d.x * al, py = cy - d.y * al, pz = cz - d.z * al; if (al > 0.5 && al < 32 && Math.hypot(px, py, pz) < 1.8) { hit = foe; R = al; } }
@@ -247,8 +254,8 @@ const CAST = {
         if (hit) hit.hurt(f, 17, d.x * 6, d.z * 6, { stun: 0.7, up: 3 });
       } },
     c: { name: 'FIRE JET', cost: 25, cd: 6, anim: 'jet', dur: 0.1, fire: 0, slow: 0,
-      go(f, I) { const d = norm3(V3(I.aimDir.x, clamp(I.aimDir.y, -0.35, 0.6), I.aimDir.z)); f.act = { type: 'jet', t: 0, dur: 0.5, dir: d, hit: false }; if (d.y > 0.1) f.grounded = false; f.iT = Math.max(f.iT, 0.12); Snd.play('fire'); G.fovK = 0.6; } },
-    f: { name: 'FIRE PILLAR', cost: 40, cd: 11, anim: 'slam', dur: 0.75, fire: 0.26, slow: 0.2,
+      go(f, I) { const d = norm3(V3(I.aimDir.x, clamp(I.aimDir.y, -0.35, 0.6), I.aimDir.z)); f.act = { type: 'jet', t: 0, dur: 0.5, dir: d, hit: false }; FX.ring(f.x, f.y + 0.1, f.z, 0.4, 3, 0.4, '#ffb02e'); for (let k = 0; k < 4; k++) FX.emit(f.x, f.y + k * 0.45, f.z, 1, { kind: 'fire', spd: 1.2, dy: 1, size: 1.1, life: 0.55 }); if (d.y > 0.1) f.grounded = false; f.iT = Math.max(f.iT, 0.12); Snd.play('fire'); G.fovK = 0.6; } },
+    f: { name: 'FIRE PILLAR', cost: 40, cd: 11, anim: 'spell', dur: 0.85, fire: 0.63, slow: 0.2,
       go(f, I) {
         let tx = I.aimPt.x, tz = I.aimPt.z; const l = Math.hypot(tx - f.x, tz - f.z); if (l > 28) { tx = f.x + (tx - f.x) / l * 28; tz = f.z + (tz - f.z) / l * 28; }
         [tx, tz] = clampArena(tx, tz, 2); const foe = foeOf(f); let done = false;
@@ -440,7 +447,7 @@ class Fighter {
   handFx() {
     const r = Math.random(); let h; const A = this.act;
     if (A && A.type === 'cast' && A.def.charge && !A.fired) { for (const S of ['L', 'R']) { h = this.handPos(S); FX.emit(h.x, h.y, h.z, 1, { kind: 'spark', spd: 4, size: 1 }); } if (Math.random() < 0.5) { h = this.handPos('R'); FX.bolt(h.x, h.y, h.z, h.x + rnd(-1.2, 1.2), h.y + rnd(-1, 1), h.z + rnd(-1.2, 1.2), 0.09, '#9fd0ff', 0.05); } FX.light(this.x, this.y + 1.2, this.z, '#8ac0ff', 2.5, 0.12); }
-    if (A && A.type === 'cast' && A.def.anim === 'crescent') { const u = A.t / A.dur; if (u > 0.38 && u < 0.6) fxTrail('fire', this.swingPos(), 1.5); }
+    if (A && A.type === 'cast' && A.def.anim === 'crescent') { const u = A.t / A.dur; if (u > 0.5 && u < 0.78) fxTrail('fire', this.swingPos(), 1.5); }
     if (A && A.type === 'cast' && (A.def.anim === 'sweep' || A.def.anim === 'skystrike')) { const u = A.t / A.dur; if (u > 0.3 && u < (A.def.anim === 'sweep' ? 0.72 : 0.8)) { if (A.def.anim === 'sweep' && (A.i | 0) === 2) { fxTrail(this.el, this.handPos('L'), 1); fxTrail(this.el, this.handPos('R'), 1); } else fxTrail(this.el, this.swingPos(), 1.2); } }
     if (this.armorG) { const t = G.t; for (const p of this.armorPl) { const a = p.a + t * 2.4, rr = p.r; p.m.position.set(this.x + Math.cos(a) * rr, this.y + p.y, this.z + Math.sin(a) * rr); p.m.rotation.set(t * 1.7 + p.a, -a, t); } }
     if (this.el === 'fire' && r < 0.6) { h = this.handPos(r < 0.3 ? 'L' : 'R'); FX.emit(h.x, h.y, h.z, 1, { kind: 'fire', spd: 0.4, dy: 1.3, size: 0.5, life: 0.7 }); }
@@ -466,13 +473,15 @@ class Fighter {
       if (A.t >= A.dur) this.act = null;
     } else if (A.type === 'cast') {
       const d = A.def; if (d.launchAt != null && !A.launched && A.t >= d.launchAt) { A.launched = true; d.launch(this, I); }
-      if (!A.fired && A.t >= d.fire) { A.fired = true; d.go(this, I, foe); if (this.act !== A) return; }
+      if (!A.fired && A.t >= (A.fire != null ? A.fire : d.fire)) { A.fired = true; d.go(this, I, foe); if (this.act !== A) return; }
+      if (!A.fired && d.pretick) d.pretick(this, dt, A, foe);
       if (A.fired && d.tick) { if (!d.spin) this.face = dampAng(this.face, I.faceYaw, 20, dt); d.tick(this, dt, A, foe); }
       if (A.t >= A.dur) this.act = null;
     } else if (A.type === 'dash') {
       if (A.t >= A.dur) { this.vx *= 0.45; this.vz *= 0.45; this.act = null; }
     } else if (A.type === 'jet') {
-      FX.emit(this.x, this.y + 0.6, this.z, 3, { kind: 'fire', spd: 1, dx: -A.dir.x * 5, dy: -A.dir.y * 5, dz: -A.dir.z * 5, size: 1.7, life: 1.3, jit: 0.4 });
+      FX.emit(this.x, this.y + 0.6, this.z, 3, { kind: 'fire', spd: 1, dx: -A.dir.x * 5, dy: -A.dir.y * 5, dz: -A.dir.z * 5, size: 1.7, life: 1.3, jit: 0.4 }); FX.emit(this.x, this.y + 0.6, this.z, 2, { kind: 'ember', spd: 2, dx: -A.dir.x * 6, dy: -A.dir.y * 6, dz: -A.dir.z * 6 });
+      if (A.dir.y > 0.25) for (let k = 0; k < 4; k++) FX.emit(this.x, this.y - 0.3 - k * 0.8, this.z, 1, { kind: 'fire', spd: 0.6, dy: -2.5, size: 1.25 - k * 0.1, life: 0.7, jit: 0.2 }); // vertical fire column under the launch (reference)
       if (!A.hit && foe && !foe.ko && !foe.rag.on && Math.hypot(foe.x - this.x, foe.z - this.z) < 1.8 && Math.abs(foe.y - this.y) < 1.8) { A.hit = true; foe.hurt(this, 16, A.dir.x * 14, A.dir.z * 14, { up: 5, heavy: true }); }
       if (A.t >= A.dur) { this.vx *= 0.35; this.vy *= 0.35; this.vz *= 0.35; this.act = null; }
     } else if (A.type === 'ride') {
@@ -500,7 +509,11 @@ class Fighter {
   cast(k, I) {
     const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (d.air && this.grounded) { if (this === M.p) Net.toast('CRESCENT KICK: use it while in the air'); return false; } if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
     this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false };
-    if (d.anim === 'sweep') { this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI; }
+    if (d.anim === 'crescent') Object.assign(this.act, { anim: 'hurricane', dur: 1.6, fire: 1.16 }); // hurricane kick clip: kick lands at 1.16 s of 1.6 s
+    if (d.anim === 'sweep') {
+      this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI;
+      if (this.sweepI === 2) { const heavy = this.el === 'earth' || this.el === 'fire'; Object.assign(this.act, heavy ? { anim: 'hurl', dur: 0.85, fire: 0.57 } : { anim: 'disc', dur: 0.8, fire: 0.43 }); } // goalkeeper overhand throw (boulder / fireball) or frisbee sidearm (water / air blade); release frames line up with the clip
+    }
     if (this === M.p && Net.on) Net.send({ t: 'cast', i: this.act.i || 0, k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
     return true;
   }
@@ -586,7 +599,7 @@ class Fighter {
     else if (this.mantle) anim = 'mantle';
     else if (this.cling) anim = 'cling';
     else if (a && a.type === 'atk') { anim = a.i < 2 ? 'lunge' : a.i === 2 ? 'highkick' : 'punch'; i = a.i; u = a.t / a.dur; }
-    else if (a && a.type === 'cast') { anim = a.def.anim; u = a.t / a.dur; i = a.i || 0; }
+    else if (a && a.type === 'cast') { anim = a.anim || a.def.anim; u = a.t / a.dur; i = a.i || 0; }
     else if (a && a.type === 'dash') anim = this.grounded ? 'slide' : 'dash';
     else if (a && a.type === 'jet') anim = 'jet';
     else if (a && a.type === 'ride') anim = 'surf';
@@ -597,7 +610,7 @@ class Fighter {
     else if (Math.hypot(this.vx, this.vz) > 0.8) anim = 'run';
     if (this.landT > 0) this.landT -= dt; if (this.grounded && !this.wasG && this.pvy < -7) this.landT = 0.3; this.wasG = this.grounded; this.pvy = this.vy;
     let flipX = 0;
-    if (a && a.type === 'jet') { this.jetSpin = (this.jetSpin || 0) + dt * 9; flipX = -this.jetSpin; } else this.jetSpin = 0;
+    if (a && a.type === 'jet') { this.jetSpin = (this.jetSpin || 0) + dt; flipX = -1.2 * (1 - clamp(a.dir.y / 0.6, 0, 1)) * Math.min(1, this.jetSpin * 9); } else this.jetSpin = 0; // fire jet: lean flat when flying level, stay upright on a vertical launch (no somersault)
     if (this.flip) {
       const F = this.flip; if (this.grounded || this.cling || this.mantle || this.rag.on || this.ko || this.stunT > 0) { F.a = Math.min(TAU, F.a + F.rate * (this.grounded ? 3 : 1) * dt); if (F.a >= TAU - 0.05 || this.cling || this.rag.on || this.ko) this.flip = null; } else F.a = Math.min(TAU, F.a + F.rate * dt);
       if (this.flip) { flipX = F.dir * F.a; if (anim === 'air' || anim === 'glide') { anim = 'flip'; u = F.a / TAU; } if (F.a >= TAU) this.flip = null; }

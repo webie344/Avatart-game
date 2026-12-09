@@ -5,9 +5,11 @@
    Assets live in assets/remy (made from the user's Mixamo FBX files by fbxtool). If they fail to load the game falls back to the old body. */
 const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
 const REMY_BASE = 'assets/remy/';
-const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward', 'boxing', 'crescent'];
+const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward', 'boxing', 'crescent', 'hurricane', 'frisbee', 'gkthrow', 'cast', 'shoulder'];
 /* which game move plays which real clip (extend this table as more Mixamo clips are added) */
-const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'], boxing: 'boxing', crescent: 'crescent' };
+const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'], crescent: 'crescent', hurl: 'gkthrow', disc: 'frisbee', lift: 'shoulder', spell: 'cast', hurricane: 'hurricane' };
+/* frames of each long Mixamo clip that are actually played (start, end) - the release frame of the move sits inside this window; see cast() in 40-combat.js for the matching dur/fire */
+const REMY_SEG = { gkthrow: [17, 62], frisbee: [15, 60], cast: [125, 175], shoulder: [45, 85] };
 const REMY_LOOP = { run: 1 }, REMY_NOY = { runjump: 1 }; // run follows the stride phase; the jump clip must not drive hip height (physics does)
 const REMY_REAL = { hL: 'hL', hR: 'hR', ftL: 'fL', ftR: 'fR' }; // game joint -> [h|f][L|R]
 function remyClipFor(st) { let c = REMY_MAP[st.anim]; if (Array.isArray(c)) c = c[st.i | 0] || c[0]; return c; }
@@ -137,7 +139,7 @@ class RemyAvatar {
     if (clip) { if (this.cn !== cname) { this.cn = cname; this.ct = 0; } this.ct += dt; this.bw = Math.min(1, this.bw + dt * 14); } else this.bw = Math.max(0, this.bw - dt * 8);
     let hyC = hy;
     if (this.bw > 0 && this.cn) {
-      const c = REMY.clips[this.cn], prog = REMY_LOOP[this.cn] ? ((P.ph / TAU) % 1 + 1) % 1 : this.cn === 'runjump' ? 0.5 : st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), f = prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
+      const c = REMY.clips[this.cn], prog = REMY_LOOP[this.cn] ? ((P.ph / TAU) % 1 + 1) % 1 : this.cn === 'runjump' ? 0.5 : st.u > 0 ? Math.min(1, st.u) : Math.min(1, this.ct / ((c.n - 1) / c.fps)), sg = REMY_SEG[this.cn], f = sg ? sg[0] + prog * (sg[1] - sg[0]) : prog * (c.n - 1), f0 = Math.floor(f), f1 = Math.min(c.n - 1, f0 + 1), a = f - f0;
       for (const bn in c.rot) {
         const i = ix[bn], arr = c.rot[bn]; if (i == null) continue; t1.set(arr[f0 * 4], arr[f0 * 4 + 1], arr[f0 * 4 + 2], arr[f0 * 4 + 3]); t2.set(arr[f1 * 4], arr[f1 * 4 + 1], arr[f1 * 4 + 2], arr[f1 * 4 + 3]); t1.slerp(t2, a);
         const curl = this.curl[i]; if (curl.w !== 1) t1.multiply(curl); this.RL[i].slerp(t1, this.bw);
@@ -160,7 +162,7 @@ class RemyAvatar {
       this.pin = isFinite(low) ? clamp(-low, -0.5, 0.5) : 0;
     } else this.pin = damp(this.pin, 0, 10, dt);
     hb.position.y = hyC + this.pin; this.root.updateMatrixWorld(true);
-    if (this.flash > 0) this.flash -= dt; const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
+    if (this.flash > 0) this.flash -= dt; const f = Math.min(1.5, Math.max(0, this.flash) * 9); for (const m of this.mats) m.emissive.setRGB(f, f, f * 0.95); // white-out flash on hit (reference)
     this.blob.visible = (st.lie || 0) < 0.5 && !st.flipX && !st.flipZ;
   }
 }
