@@ -139,3 +139,10 @@ v0.9.11 (reference-video pass, part 2: everything from the list)
 - All 11 imported clips now used: hurricane (crescent), frisbee, gkthrow, cast, shoulder (see v0.9.10).
 - Verified in headless Chromium with screenshots of Spire Wall, Quake Wave, Fire Jet, Crescent Kick, Rock Rise, Lightning, boulder throw, boxing combo and upright flight.
 - NOTE: close-up fire is bright; if the jet trail is too strong on your phone, lower the size in the A.type==='jet' block of src/40-combat.js.
+
+
+v0.9.12
+- Menu now shows "BUILD v0.9.12 · body: Remy · clips 16/16" so you can tell which build is running and whether the body and every clip loaded.
+- EARTH RMB is now a two-step BOULDER: press once = BOULDER RISE (bend, pull a boulder out of the ground; it hovers and follows you for 7 s); press again = BOULDER KICK (leg-sweep clip) launches it at your aim point (22 dmg, big splash). Online sends 'rmb2' for the kick.
+- HURRICANE / CRESCENT KICK (Fire G) now works from the GROUND: you hop up into the Hurricane Kick clip. Before, it only worked already airborne, which is why it was never seen.
+- ARCHED SWIPE (swipeArc in src/40-combat.js): a glowing element-coloured arc sweeps round every leg-sweep RMB, the boulder kick, and repeated tilted arcs around the spinning hurricane kick.
