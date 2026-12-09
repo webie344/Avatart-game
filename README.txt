@@ -108,3 +108,34 @@ v0.9.8
   EARTH STONE BARRAGE  the same boxing combo with stone fists / rock shots.
 - TORNADO rebuilt (src/35-vortex.js): shader-drawn funnel with a ragged, swaying silhouette, spiralling dust streaks, flared base and a swirling dust ring on the ground. FIRE PILLAR uses the same shader as a flame column. Checked by rendering the shader headless; the game itself has NOT been run in a browser.
 - HUD: buttons are smaller and use SVG icons instead of names (ring colour = your element). Q E C F R G sit in the top-left group, moved lower on touch.
+
+
+v0.9.9
+- FIXED the "avatar just stands" during Tidal Flurry / Stone Barrage (G): the Mixamo Boxing clip is only a guard stance plus one jab, and the game had no punching pose of its own, so four punches fired while the body barely moved. Boxing now uses a procedural 4-punch combo (jab, cross, hook, lunging finisher) with hip/shoulder rotation and a forward step, timed to the same 0.34/0.54/0.80/1.20 s release times as the power (pose 'boxing' in src/20-avatar.js). The Boxing clip is no longer mapped.
+- FIXED Wind SKY FLIGHT lying flat: the pose was a "superman" with the hips pitched ~57 deg forward. The avatar now stands UPRIGHT on the air, toes pointed, arms flowing out, leaning only a little when climbing or diving (pose 'fly').
+- NEW clips converted from your FBX files with tools/fbxtool/addclips.py and registered in REMY_CLIPS (src/25-remy.js): hurricane (Hurricane_Kick), frisbee (Frisbee_Throw), gkthrow (Goalkeeper_Overhand_Throw), cast (Casting_Spell), shoulder (Shoulder_Throw__Aggressor). NOT wired to powers yet.
+- Service worker cache bumped to v0.9.9 so old cached files are not served.
+- Checked in a real headless Chromium run of the actual game (screenshots of the moves), not only offline maths.
+
+
+v0.9.10 (reference-video pass, part 1: clips wired to powers with release-frame timing)
+- REMY_SEG (src/25-remy.js) plays only the useful frames of the long new clips; each power's dur/fire is set so the effect spawns on the clip's release frame.
+- RMB 3rd swing: Earth BOULDER = goalkeeper overhand throw, big 0.9-radius boulder leaves the right hand; Fire FIREBALL = same overhand throw, bigger fireball; Water/Wind = frisbee sidearm throw. (cast() sets act.anim/dur/fire for sweepI===2.)
+- ROCK RISE uses the shoulder-throw bend-and-lift, with a rubble burst, dust ring and floor crack at release.
+- LIGHTNING uses the casting-spell clip: low stance, bolts spiral around the body and a ground ring while charging (new pretick hook), thrust and bolt on release.
+- FIRE PILLAR uses the casting-spell thrust.
+- FLAME STREAM now streams from BOTH hands (twin rows like the reference).
+- Tested in headless Chromium with screenshots of each move.
+- STILL TO DO from the reference videos: quake-wave rock carpet, fire-jet vertical launch column, white hit flash, red low-HP screen edge / LOWFLOW tag, crescent kick ring look, Spire Wall rock look.
+
+
+v0.9.11 (reference-video pass, part 2: everything from the list)
+- SPIRE WALL: tall faceted flat-shaded grey rock cluster (main shard + 3 leaning shards, GSP geometry) like the reference.
+- QUAKE WAVE: wider rock carpet (side spires every other step), 4x rubble chunks plus tan chunks on both sides of the wave.
+- FIRE JET: no more somersault; leans flat when flying level, stays upright on a vertical launch, with a fire column under the launch, ground ring and embers.
+- CRESCENT KICK (Fire G): now plays the Hurricane Kick clip (dur 1.6 s, kick lands at 1.16 s) with fire rings round the body while it spins; fxTrail window moved to match.
+- HIT FLASH: white-out flash on hit (both avatars), replaces the faint orange tint.
+- LOW HP: red-pink pulsing screen edge under 35% HP (#vig in index.html/style.css, updated in UI.hud). LOW FLOW tag already existed.
+- All 11 imported clips now used: hurricane (crescent), frisbee, gkthrow, cast, shoulder (see v0.9.10).
+- Verified in headless Chromium with screenshots of Spire Wall, Quake Wave, Fire Jet, Crescent Kick, Rock Rise, Lightning, boulder throw, boxing combo and upright flight.
+- NOTE: close-up fire is bright; if the jet trail is too strong on your phone, lower the size in the A.type==='jet' block of src/40-combat.js.
