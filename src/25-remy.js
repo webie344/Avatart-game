@@ -7,7 +7,7 @@ const REMY = { data: null, bin: null, clips: {}, tex: {}, ok: false };
 const REMY_BASE = 'assets/remy/';
 const REMY_CLIPS = ['roll', 'swing', 'jumpdown', 'run', 'legsweep', 'uppercut', 'zombie', 'runjump', 'downward', 'boxing', 'crescent', 'hurricane', 'frisbee', 'gkthrow', 'cast', 'shoulder'];
 /* which game move plays which real clip (extend this table as more Mixamo clips are added) */
-const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'], crescent: 'crescent', hurl: 'gkthrow', disc: 'frisbee', lift: 'shoulder', spell: 'cast', hurricane: 'hurricane' };
+const REMY_MAP = { dash: 'roll', crouch: 'jumpdown', run: 'run', air: 'runjump', slam: 'downward', highkick: 'legsweep', sweep: ['legsweep', 'legsweep', 'swing'], lunge: ['zombie', 'uppercut'], crescent: 'crescent', hurl: 'gkthrow', disc: 'frisbee', lift: 'shoulder', spell: 'cast', hurricane: 'hurricane', kick2: 'legsweep' };
 /* frames of each long Mixamo clip that are actually played (start, end) - the release frame of the move sits inside this window; see cast() in 40-combat.js for the matching dur/fire */
 const REMY_SEG = { gkthrow: [17, 62], frisbee: [15, 60], cast: [125, 175], shoulder: [45, 85] };
 const REMY_LOOP = { run: 1 }, REMY_NOY = { runjump: 1 }; // run follows the stride phase; the jump clip must not drive hip height (physics does)

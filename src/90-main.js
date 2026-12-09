@@ -18,4 +18,4 @@ function boot() {
     console.error(err);
   }
 }
-loadRemy().then(boot, boot);
+loadRemy().then(() => { const v = document.getElementById('ver'); if (v) v.textContent = 'BUILD v' + CFG.VERSION + ' · body: ' + (REMY.ok ? 'Remy' : 'BASIC (Remy failed to load)') + ' · clips ' + Object.keys(REMY.clips).length + '/' + REMY_CLIPS.length; }).then(boot, boot);

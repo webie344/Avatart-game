@@ -200,8 +200,8 @@ const CAST = {
     names: ['STONE FIST', 'BOULDER KICK', 'SPIRE WALL', 'STONE ARMOR', 'ROCK RISE', 'QUAKE WAVE', 'STONE SCYTHE'],
     r: scythe('STONE SCYTHE', 'earth'),
     g: boxing('STONE BARRAGE', 'earth'),
-    rmb: { name: 'BOULDER KICK', cost: 12, cd: 1.3, anim: 'sweep', dur: 0.5, fire: 0.24, slow: 0.35,
-      go(f, I) { const [fx, fz] = fwdOf(f.face), d = I.aimDir; const big = f.act && f.act.i === 2, hp = big ? f.handPos('R') : null; spawnProj({ owner: f, kind: 'rock', x: big ? hp.x : f.x + fx * 0.9, y: big ? hp.y : f.y + 0.9, z: big ? hp.z : f.z + fz * 0.9, dx: d.x, dy: d.y, dz: d.z, spd: big ? 38 : 44, g: 6, r: big ? 0.9 : 0.62, dmg: big ? 21 : 15, kb: big ? 17 : 13, up: 3, heavy: true, splash: big ? 2.4 : 1.8, life: 2 }); fxEl('earth', f.x + fx, f.y + 0.3, f.z + fz, 8, 5, 1); Snd.play('whoosh'); G.shake = Math.max(G.shake, 0.2); } },
+    rmb: { name: 'BOULDER RISE', cost: 12, cd: 0.3, anim: 'lift', dur: 0.7, fire: 0.4, slow: 0.3, go(f) { f.raiseBoulder(); } }, // press once: pull a boulder out of the ground
+    rmb2: { name: 'BOULDER KICK', cost: 0, cd: 1.1, anim: 'kick2', dur: 0.55, fire: 0.26, slow: 0.35, go(f, I) { f.launchBoulder(I); } }, // press again: kick it at your aim
     q: { name: 'SPIRE WALL', cost: 25, cd: 9, anim: 'slam', dur: 0.62, fire: 0.28, slow: 0.25,
       go(f) { for (let i = -2; i <= 2; i++) { const a = f.face + i * 0.42; addSpire(f, f.x + Math.sin(a) * 3.6, f.z + Math.cos(a) * 3.6, 3.4 - Math.abs(i) * 0.3 + (i === 0 ? 0.5 : 0), 1.0, 45, 9); } FX.ring(f.x, 0.1, f.z, 0.5, 4, 0.4, '#c4b49a'); FX.crack(f.x + Math.sin(f.face) * 3.2, f.z + Math.cos(f.face) * 3.2, 3.6); G.shake = Math.max(G.shake, 0.4); Snd.play('rock'); } },
     e: { name: 'STONE ARMOR', cost: 25, cd: 14, anim: 'armor', dur: 0.55, fire: 0.22, slow: 0.4, go(f) { f.armorT = 7; f.makeArmor(); fxEl('earth', f.x, f.y + 1.0, f.z, 14, 5, 1.2); FX.ring(f.x, f.y + 0.1, f.z, 0.4, 2.6, 0.4, '#c4b49a'); G.shake = Math.max(G.shake, 0.3); Snd.play('rock'); } },
@@ -221,7 +221,7 @@ const CAST = {
     names: ['FIRE FIST', 'FIREBALL', 'FLAME STREAM', 'LIGHTNING', 'FIRE JET', 'FIRE PILLAR', 'FLAME SCYTHE'],
     r: scythe('FLAME SCYTHE', 'fire'),
     g: { name: 'CRESCENT KICK', cost: 30, cd: 8, anim: 'crescent', dur: 2.0, fire: 0.95, slow: 0, air: true, hover: true,
-      pretick(f, dt, a) { a.rg = (a.rg || 0) - dt; if (a.rg <= 0 && a.t > 0.3) { a.rg = 0.16; FX.ring(f.x, f.y + 0.9, f.z, 0.5, 1.7, 0.3, '#ffb347'); FX.emit(f.x, f.y + 0.9, f.z, 1, { kind: 'fire', spd: 2.5, spread: 0.5, size: 0.7, life: 0.4 }); } },
+      pretick(f, dt, a) { a.rg = (a.rg || 0) - dt; if (a.rg <= 0 && a.t > 0.3) { a.rg = 0.2; a.rn = (a.rn || 0) + 1; swipeArc(f, 'fire', { y: 0.95, tilt: 0.45 * (a.rn % 2 ? 1 : -1), dir: a.rn % 2 ? 1 : -1, big: true }); FX.emit(f.x, f.y + 0.9, f.z, 1, { kind: 'fire', spd: 2.5, spread: 0.5, size: 0.7, life: 0.4 }); } },
       go(f, I) {
         const d = I.aimDir, h = f.swingPos(); Snd.play('fire'); G.shake = Math.max(G.shake, 0.45); G.hitstop = Math.max(G.hitstop, 0.04);
         spawnProj({ owner: f, kind: 'crescent', el: 'fire', x: h.x, y: h.y, z: h.z, dx: d.x, dy: d.y, dz: d.z, spd: 44, r: 1.3, dmg: 20, kb: 14, up: 6, heavy: true, splash: 2.1, life: 1.2 });
@@ -361,13 +361,26 @@ const CAST = {
   },
 };
 
+/* ARCHED SWIPE: a glowing arc of the element sweeps round the leg strike (the reference shows this on every leg swipe / crescent kick) */
+function swipeArc(f, el, o) {
+  o = o || {}; const col = { fire: '#ff9a2a', water: '#6cc4ff', earth: '#d8c690', wind: '#ffffff' }[el] || '#ffffff', arc = Math.PI * 1.15, ac = arc / 2;
+  const outer = new THREE.Group(), inner = new THREE.Group(), mats = [], mk = (r, tube, c, op) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, tube, 6, 36, arc), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.userData.op = op; mats.push(m.material); inner.add(m); };
+  mk(1.7, 0.1, col, 0.95); mk(1.7, 0.032, '#ffffff', 0.9); mk(1.45, 0.05, col, 0.5); mk(1.95, 0.035, col, 0.4);
+  inner.rotation.x = -Math.PI / 2 + (o.tilt || 0); outer.add(inner); outer.position.set(f.x, f.y + (o.y == null ? 0.6 : o.y), f.z); W.scene.add(outer);
+  const base = f.face - Math.atan2(Math.cos(ac), -Math.sin(ac)), dir = o.dir || 1, sc = o.big ? 1.25 : 1;
+  M.runs.push({ t: 0, dur: 0.3, fn: (u) => {
+    outer.rotation.y = base + dir * (u - 0.5) * 2.4; outer.position.set(f.x, f.y + (o.y == null ? 0.6 : o.y), f.z); const k = (0.8 + 0.5 * u) * sc; outer.scale.set(k, k, k);
+    for (const m of mats) m.opacity = (u < 0.15 ? u / 0.15 : 1 - (u - 0.15) / 0.85) * 0.95;
+    if (u >= 1) { W.scene.remove(outer); for (const c of inner.children) { c.geometry.dispose(); c.material.dispose(); } }
+  } });
+}
 /* ---------- the fighter ---------- */
 class Fighter {
   constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
       cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0, g: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
-    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false);
+    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false); this.dropBoulder();
   }
   handPos(side) { return this.av.wp('h' + side); }
   swingPos() { const a = this.act; if (a && a.def && (a.def.anim === 'skystrike' || a.def.anim === 'crescent')) return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
@@ -440,7 +453,7 @@ class Fighter {
     if (this.act) this.control(dt, this.I, foe);
     if (!this.ko) this.handFx(); this.sync(dt);
   }
-  remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false, i: m.i || 0 }; }
+  remoteCast(m) { const d = CAST[this.el][m.k]; if (!d) return; this.I = { mx: m.mx, mz: m.mz, faceYaw: m.fy, aimDir: V3(m.ad[0], m.ad[1], m.ad[2]), aimPt: V3(m.ap[0], m.ap[1], m.ap[2]), fwdIntent: false }; this.cds[m.k] = 0; this.flow = 999; this.combatT = 3; this.act = { type: 'cast', key: m.k, def: d, t: 0, dur: d.dur, fired: false, i: m.i || 0 }; this.tuneAct(d); }
   remoteFlyShot(m) { flyShot(this, !!m.b, { x: m.p[0], y: m.p[1], z: m.p[2] }, V3(m.ad[0], m.ad[1], m.ad[2])); }
   remoteAtk(m) { this.face = m.fy; this.combatT = 3; this.act = { type: 'atk', i: m.i, t: 0, dur: [0.24, 0.24, 0.4, 0.36][m.i] || 0.3, fired: false }; Snd.play('swing'); }
   remoteDash(m) { this.act = { type: 'dash', t: 0, dur: CFG.dashT, dx: m.dx, dz: m.dz }; FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -m.dx * 6, dz: -m.dz * 6, size: 0.9 }); Snd.play('dash'); }
@@ -473,7 +486,7 @@ class Fighter {
       if (A.t >= A.dur) this.act = null;
     } else if (A.type === 'cast') {
       const d = A.def; if (d.launchAt != null && !A.launched && A.t >= d.launchAt) { A.launched = true; d.launch(this, I); }
-      if (!A.fired && A.t >= (A.fire != null ? A.fire : d.fire)) { A.fired = true; d.go(this, I, foe); if (this.act !== A) return; }
+      if (!A.fired && A.t >= (A.fire != null ? A.fire : d.fire)) { A.fired = true; d.go(this, I, foe); if (d.anim === 'kick2' || (d.anim === 'sweep' && A.i < 2)) swipeArc(this, this.el, { y: 0.55, dir: A.i === 1 ? -1 : 1 }); if (this.act !== A) return; }
       if (!A.fired && d.pretick) d.pretick(this, dt, A, foe);
       if (A.fired && d.tick) { if (!d.spin) this.face = dampAng(this.face, I.faceYaw, 20, dt); d.tick(this, dt, A, foe); }
       if (A.t >= A.dur) this.act = null;
@@ -506,15 +519,37 @@ class Fighter {
       if (foe.hurt(this, dmg, fx * kb, fz * kb, { stun: 0.2, heavy: i === 2, up: i === 2 ? 4 : i === 3 ? 6 : 0, gain: 5 })) { this.vx *= 0.3; this.vz *= 0.3; }
     }
   }
+  tuneAct(d) { // clip-specific timing so the effect lands on the clip's release frame (also run for remote players)
+    const A = this.act; if (!A) return;
+    if (d.anim === 'crescent') Object.assign(A, { anim: 'hurricane', dur: 1.6, fire: 1.16 }); // hurricane kick clip: kick lands at 1.16 s of 1.6 s
+    if (d.anim === 'sweep' && A.i === 2) { const heavy = this.el === 'earth' || this.el === 'fire'; Object.assign(A, heavy ? { anim: 'hurl', dur: 0.85, fire: 0.57 } : { anim: 'disc', dur: 0.8, fire: 0.43 }); } // goalkeeper overhand throw / frisbee sidearm
+  }
+  /* EARTH BOULDER: RMB raises a boulder out of the ground in front of you (it hovers and follows you), RMB again kicks it at your aim point */
+  raiseBoulder() {
+    this.dropBoulder(); const [fx, fz] = fwdOf(this.face), g = new THREE.Group(), a = solid(GD, toonMat('#8a8479'), 0.8, 0.74, 0.8, 0.07), b = solid(GD, toonMat('#77726a'), 0.36, 0.32, 0.36, 0.05), c = solid(GD, toonMat('#938d82'), 0.3, 0.28, 0.3, 0.05);
+    b.position.set(0.62, -0.25, 0.2); c.position.set(-0.5, 0.3, -0.35); g.add(a); g.add(b); g.add(c); g.position.set(this.x + fx * 1.5, this.y - 1, this.z + fz * 1.5); W.scene.add(g);
+    const B = { g, t: 0, life: 7 }; this.boulder = B;
+    fxEl('earth', this.x + fx * 1.5, this.y + 0.2, this.z + fz * 1.5, 22, 6, 1.4); FX.ring(this.x + fx * 1.5, this.y + 0.1, this.z + fz * 1.5, 0.4, 3, 0.4, '#c4b49a'); FX.crack(this.x + fx * 1.5, this.z + fz * 1.5, 2.6); G.shake = Math.max(G.shake, 0.3); Snd.play('rock');
+    M.runs.push({ t: 0, dur: B.life, fn: (u, dt) => {
+      if (this.boulder !== B) { W.scene.remove(g); return; }
+      B.t += dt; const k = Math.min(1, B.t / 0.4), e = 1 - (1 - k) * (1 - k), [gx, gz] = fwdOf(this.face);
+      g.position.set(this.x + gx * 1.5, this.y - 0.9 + e * 2.05 + Math.sin(B.t * 3) * 0.07, this.z + gz * 1.5); g.rotation.y += dt * 1.3; g.rotation.x += dt * 0.6;
+      if (k < 1 && Math.random() < 0.7) FX.chunks(g.position.x, this.y + 0.2, g.position.z, 1, 2.5);
+      if (u + dt / B.life >= 1) this.dropBoulder();
+    } });
+  }
+  launchBoulder(I) {
+    const B = this.boulder; if (!B) return; const p = B.g.position, d = I.aimDir;
+    spawnProj({ owner: this, kind: 'rock', x: p.x, y: p.y, z: p.z, dx: d.x, dy: d.y, dz: d.z, spd: 46, g: 4, r: 1.0, dmg: 22, kb: 17, up: 4, heavy: true, splash: 2.6, life: 2.2 });
+    fxEl('earth', p.x, p.y, p.z, 16, 6, 1.3); FX.ring(p.x, p.y, p.z, 0.3, 2.4, 0.3, '#c4b49a'); G.shake = Math.max(G.shake, 0.4); G.hitstop = Math.max(G.hitstop, 0.05); Snd.play('whoosh'); this.dropBoulder();
+  }
+  dropBoulder() { if (this.boulder) { W.scene.remove(this.boulder.g); this.boulder = null; } }
   cast(k, I) {
-    const d = CAST[this.el][k]; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (d.air && this.grounded) { if (this === M.p) Net.toast('CRESCENT KICK: use it while in the air'); return false; } if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
+    let d = CAST[this.el][k]; if (k === 'rmb' && this.el === 'earth' && this.boulder) d = CAST.earth.rmb2; if (!d || this.cds[k] > 0 || this.flow < d.cost) return false; if (d.air && this.grounded) { this.vy = 8.5; this.grounded = false; this.glideT = 0; } // hurricane / crescent kick now works from the ground too: you hop up into it if (k === 'r' && this === M.p && !Prog.skillR()) { Net.toast('SCYTHE unlocks at level 3'); return false; }
     this.flow -= d.cost; this.flowIdle = 1.2; this.combatT = 3; this.cds[k] = d.cd; this.face = I.faceYaw; this.act = { type: 'cast', key: k, def: d, t: 0, dur: d.dur, fired: false };
-    if (d.anim === 'crescent') Object.assign(this.act, { anim: 'hurricane', dur: 1.6, fire: 1.16 }); // hurricane kick clip: kick lands at 1.16 s of 1.6 s
-    if (d.anim === 'sweep') {
-      this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI;
-      if (this.sweepI === 2) { const heavy = this.el === 'earth' || this.el === 'fire'; Object.assign(this.act, heavy ? { anim: 'hurl', dur: 0.85, fire: 0.57 } : { anim: 'disc', dur: 0.8, fire: 0.43 }); } // goalkeeper overhand throw (boulder / fireball) or frisbee sidearm (water / air blade); release frames line up with the clip
-    }
-    if (this === M.p && Net.on) Net.send({ t: 'cast', i: this.act.i || 0, k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
+    if (d.anim === 'sweep') { this.sweepI = (this.sweepI + 1) % 3; this.act.i = this.sweepI; }
+    this.tuneAct(d);
+    if (this === M.p && Net.on) Net.send({ t: 'cast', i: this.act.i || 0, k: d === CAST.earth.rmb2 ? 'rmb2' : k, mx: +I.mx.toFixed(2), mz: +I.mz.toFixed(2), fy: +I.faceYaw.toFixed(3), ad: [I.aimDir.x, I.aimDir.y, I.aimDir.z].map((v) => +v.toFixed(3)), ap: [I.aimPt.x, I.aimPt.y, I.aimPt.z].map((v) => +v.toFixed(2)) });
     return true;
   }
 
