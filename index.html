@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Stonefire Arena</title><meta name="theme-color" content="#14101a">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><link rel="stylesheet" href="style.css?v=099c">
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }</script>
 </head><body>
 <canvas id="gl"></canvas>
@@ -36,7 +36,7 @@
 
 <div id="menu" class="show">
   <div class="panel">
-    <h1>STONEFIRE ARENA</h1><p class="sub">1v1 elemental arena fighter · 4 elements</p>
+    <h1>STONEFIRE ARENA</h1><p class="sub">1v1 elemental arena fighter · 4 elements · v0.9.9c</p>
     <div id="els"><button class="el" data-el="earth"><b>EARTH</b><i>rock · walls · weight</i></button><button class="el" data-el="fire"><b>FIRE</b><i>flame · speed · burst</i></button><button class="el" data-el="water"><b>WATER</b><i>flow · slide · wave</i></button><button class="el" data-el="wind"><b>WIND</b><i>blade · glide · storm</i></button></div>
     <div id="prog"></div><div id="stances"></div>
     <div id="abilList"></div>
@@ -55,5 +55,5 @@
 <div id="pause"><div class="box"><h2>Paused</h2><button id="resume">Resume</button><button id="quit">Quit to menu</button></div></div>
 <div id="over"><div class="box"><h2 id="overT"></h2><p id="overS"></p><button id="again">Rematch</button><button id="tomenu">Menu</button></div></div>
 <script src="netconfig.js"></script>
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js?v=099c"></script>
 </body></html>

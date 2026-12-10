@@ -132,6 +132,6 @@ body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:auto;bottom:calc(156px
 
 /* svg icons in the action buttons */
 .ab i{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
-.ab svg,#jumpbtn svg,#btnPause svg{width:54%;height:54%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #000a)}
+.ab svg,#jumpbtn svg,#btnPause svg{width:62%;height:62%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #000a)}
 #btnPause svg{width:60%;height:60%;stroke-width:3}
 .ab.nof svg{opacity:.7}
