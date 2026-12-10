@@ -282,19 +282,6 @@ class Avatar {
       if (st.i === 0) { add('uaL', -0.4 * k + 0.4 * w, 0, 0); set('faL', lerp(-1.9, -0.12, k), 0, 0); add('chest', 0, -0.4 * k, 0); add('hips', 0.1 * k, -0.2 * k, 0); add('spine', 0.12 * k, 0, 0); }
       else if (st.i === 1) { add('uaR', -0.7 * k + 0.45 * w, 0, 0); set('faR', lerp(-2.1, -0.1, k), 0, 0); add('chest', 0.1 * k, 0.7 * k, 0); add('hips', 0, 0.6 * k, 0); add('spine', 0.16 * k, 0.25 * k, 0); set('thR', 0.35 - 0.35 * k, 0, 0.08); }
       else { const sp = seg(u, 0.1, 0.7); set('thR', lerp(0.35, -1.55, k) + 0.5 * w, 0, lerp(0.08, 0.7, k)); set('shR', lerp(0.5, 0.05, k) + 0.5 * w, 0, 0); set('ftR', lerp(-0.7, 0.4, k), 0, 0); add('spine', -0.3 * k, 0, 0); add('chest', -0.1 * k, 0.3 * k * (1 - sp), 0); T[K_HY] += 0.1 * k; set('uaR', -0.5 - 0.3 * k, 0, 0.9 * k + 0.2); set('uaL', -0.6, 0, -0.9 * k - 0.1); }
-    } else if (an === 'boxing') { // 4-punch flurry: jab, cross, hook, heavy finisher. Peaks match boxing() in 40-combat.js (0.34 0.54 0.80 1.20 s of 1.7 s)
-      guard(); const tt = u * 1.7, TP = [0.34, 0.54, 0.8, 1.2], ex = (n) => seg(tt, TP[n] - 0.11, TP[n]) * (1 - seg(tt, TP[n] + 0.03, TP[n] + 0.22));
-      const a0 = ex(0), a1 = ex(1), a2 = ex(2), a3 = ex(3), any = Math.max(a0, a1, a2, a3), push = seg(tt, 0.1, 0.34) * (1 - seg(tt, 1.2, 1.65));
-      T[K_HY] -= 0.1 * push + 0.12 * a3; add('spine', 0.1 * push + 0.12 * a1 + 0.3 * a3, 0, 0); set('neck', -0.1 - 0.15 * any, 0.1, 0);
-      // 1 jab (left, straight)
-      add('uaL', -0.5 * a0, 0, 0.05 * a0); set('faL', lerp(-1.9, -0.1, a0), 0, 0); add('chest', 0, -0.35 * a0, 0); add('hips', 0.04 * a0, -0.2 * a0, 0);
-      // 2 cross (right, full hip + shoulder rotation)
-      add('uaR', -0.75 * a1, 0, -0.1 * a1); set('faR', lerp(T[IX.faR], -0.08, a1), 0, 0); add('chest', 0.05 * a1, 0.9 * a1, 0); add('hips', 0, 0.75 * a1, 0); add('spine', 0, 0.3 * a1, 0); add('thR', -0.35 * a1, 0, 0.1 * a1);
-      // 3 hook (left, elbow out and swinging round)
-      add('uaL', -0.35 * a2, 0, -1.15 * a2); set('faL', lerp(T[IX.faL], -1.55, a2), 0, 0); add('chest', 0, -0.8 * a2, 0); add('hips', 0, -0.35 * a2, 0); add('spine', 0, -0.3 * a2, 0);
-      // 4 finisher (right overhand, lunging step, left hand drawn back)
-      add('uaR', -0.95 * a3, 0, -0.2 * a3); set('faR', lerp(T[IX.faR], -0.05, a3), 0, 0); add('chest', 0.1 * a3, 1.0 * a3, 0); add('hips', 0.1 * a3, 0.8 * a3, 0); add('spine', 0, 0.35 * a3, 0);
-      add('thL', -0.75 * a3, 0, -0.1 * a3); add('shL', 0.7 * a3, 0, 0); add('thR', 0.4 * a3, 0, 0); add('shR', 0.2 * a3, 0, 0); add('uaL', 0.45 * a3, 0, -0.1 * a3); set('faL', lerp(T[IX.faL], -1.5, a3), 0, 0);
     } else if (an === 'kick') {
       guard(); const w = seg(u, 0, 0.35) * (1 - seg(u, 0.35, 0.55)), k = seg(u, 0.35, 0.55) * (1 - seg(u, 0.7, 1));
       set('thR', lerp(0.35, -1.6, k) + 0.6 * w, 0, 0.08); set('shR', lerp(0.5, 0.1, k) + 0.9 * w, 0, 0); add('spine', -0.35 * k, 0, 0); add('uaL', 0.6 * k, 0, -0.5 * k);
@@ -331,6 +318,10 @@ class Avatar {
       T[K_HY] = -0.1; set('spine', 1.2, 0, 0); set('chest', 0.25, 0, 0); set('neck', -1.1, 0, 0); set('hips', 0.2, 0, 0);
       set('uaL', -2.9, 0, -0.1); set('uaR', -2.9, 0, 0.1); set('faL', -0.1, 0, 0); set('faR', -0.1, 0, 0);
       set('thL', 0.5, 0, -0.06); set('shL', 0.1, 0, 0); set('ftL', 0.3, 0, 0); set('thR', 0.6, 0, 0.06); set('shR', 0.15, 0, 0); set('ftR', 0.3, 0, 0);
+    } else if (an === 'fly') { // riding an elemental ball: firm wide stance, knees soft, torso leaning into the flight, arms out for balance
+      const wob = Math.sin(t * 3.1) * 0.025; T[K_HY] = -0.09 + wob; set('hips', 0.07, 0.1, 0); set('spine', 0.3, -0.05, 0); set('chest', 0.12, -0.04, 0); set('neck', -0.34, 0, 0);
+      set('uaL', -0.5, 0, -1.0 + wob); set('faL', -0.5, 0, 0); set('uaR', -0.5, 0, 1.0 - wob); set('faR', -0.5, 0, 0);
+      set('thL', -0.3, 0, -0.3); set('shL', 0.55, 0, 0); set('ftL', -0.2, 0, 0); set('thR', -0.3, 0, 0.3); set('shR', 0.55, 0, 0); set('ftR', -0.2, 0, 0);
     } else if (an === 'cling') { // hanging and swinging gently on the wall
       const cl = Math.sin(t * 6) * 0.25 * (st.climb || 0), sw = Math.sin(t * 2.2); T[K_HY] = -0.1; set('spine', -0.1, 0, 0.05 * sw); set('neck', 0.3, 0, 0);
       set('uaL', -2.8 + cl, 0, -0.35); set('uaR', -2.8 - cl, 0, 0.35); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
@@ -343,11 +334,6 @@ class Avatar {
       T[K_HY] = -0.28; set('hips', 0.05, 0.5, 0); set('spine', 0.2, -0.4, 0); set('chest', 0.1, -0.3, 0);
       set('uaL', -0.6, 0, -1.1); set('uaR', -0.3, 0, 1.2); set('faL', -0.3, 0, 0); set('faR', -0.3, 0, 0);
       set('thL', -0.9, 0, -0.35); set('shL', 1.5, 0, 0); set('ftL', -0.5, 0, 0); set('thR', 0.2, 0, 0.35); set('shR', 0.9, 0, 0); set('ftR', -0.5, 0, 0);
-    } else if (an === 'fly') { // airbender flight: standing UPRIGHT on a cushion of air (never horizontal). Leans a little into climbs/dives, arms flowing out, toes pointed, one knee softly bent
-      const pv = clamp(-(st.vy || 0) * 0.02, -0.3, 0.3), sw = Math.sin(t * 2.3), sw2 = Math.sin(t * 1.7 + 1);
-      T[K_HY] = -0.04 + 0.012 * sw; set('hips', 0.1 + pv * 0.6, 0.12, 0.03 * sw); set('spine', 0.08 + pv * 0.5, -0.1, 0); set('chest', 0.05 + pv * 0.3, -0.08, 0); set('neck', -0.08 - pv * 0.5, 0.05, 0); set('head', 0, 0, 0);
-      set('uaL', -0.55 + 0.1 * sw, 0, -1.0 + 0.06 * sw2); set('faL', -0.45, 0, 0); set('uaR', -0.35 - 0.1 * sw, 0, 1.0 - 0.06 * sw2); set('faR', -0.55, 0, 0);
-      set('thL', -0.32, 0, -0.07); set('shL', 0.55, 0, 0); set('ftL', 0.75, 0, 0); set('thR', 0.12, 0, 0.07); set('shR', 0.3, 0, 0); set('ftR', 0.75, 0, 0);
     } else if (an === 'spin') {
       T[K_HY] = -0.06; set('spine', 0.1, 0, 0); set('uaL', 0, 0, -1.45); set('uaR', 0, 0, 1.45); set('faL', -0.1, 0, 0); set('faR', -0.1, 0, 0);
       set('thL', -0.2, 0, -0.3); set('shL', 0.4, 0, 0); set('thR', 0.2, 0, 0.3); set('shR', 0.4, 0, 0);
@@ -367,13 +353,13 @@ class Avatar {
       T[K_HY] = -0.35 * (1 - u); set('spine', 0.5 * (1 - u), 0, 0); set('uaL', -0.5, 0, -0.5); set('uaR', -0.5, 0, 0.5); set('thL', -1.2 * (1 - u), 0, -0.2); set('shL', 1.6 * (1 - u), 0, 0); set('thR', -0.4 * (1 - u), 0, 0.2); set('shR', 1.0 * (1 - u), 0, 0);
     } else if (st.combat) guard(); else relaxed();
     // momentum: the body leans into acceleration and banks into turns (spring-smoothed, so it feels weighty and loose)
-    if (an === 'run' || an === 'guard' || an === 'air' || an === 'glide' || an === 'surf') { const ln = clamp((st.lean || 0) * TUNE.lean, -0.6, 0.7), bk = clamp((st.bank || 0) * TUNE.lean, -0.6, 0.6); add('spine', ln * 0.55, 0, -bk * 0.5); add('chest', ln * 0.3, 0, -bk * 0.3); add('hips', 0, 0, bk * 0.25); add('neck', -ln * 0.3, 0, bk * 0.2); }
+    if (an === 'run' || an === 'guard' || an === 'air' || an === 'glide' || an === 'surf' || an === 'fly') { const ln = clamp((st.lean || 0) * TUNE.lean, -0.6, 0.7), bk = clamp((st.bank || 0) * TUNE.lean, -0.6, 0.6); add('spine', ln * 0.55, 0, -bk * 0.5); add('chest', ln * 0.3, 0, -bk * 0.3); add('hips', 0, 0, bk * 0.25); add('neck', -ln * 0.3, 0, bk * 0.2); }
   }
 
   update(dt, st) {
     dt = Math.min(dt, 0.033); this.t += dt; if (st.anim === 'run') this.ph += dt * (4 + st.spd * 8.5) * TUNE.stride;
     this.setPose(st);
-    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike', 'lunge', 'highkick', 'slide', 'crescent', 'boxing', 'fly'].indexOf(st.anim) >= 0;
+    const fast = ['punch', 'kick', 'throw', 'slam', 'dash', 'jet', 'surf', 'spin', 'push', 'airkick', 'charge', 'sweep', 'skystrike', 'lunge', 'highkick', 'slide', 'fly'].indexOf(st.anim) >= 0;
     const w = (st.anim === 'limp' ? 9 : fast ? 72 : 40) * this.stiff * TUNE.spring, z = (st.anim === 'limp' ? 0.4 : fast ? 0.68 : 0.5) * TUNE.damp;
     const S = this.S, V = this.V, T = this.T;
     if (this.snap) { for (let i = 0; i < NP; i++) { S[i] = T[i]; V[i] = 0; } this.snap = false; }
@@ -384,7 +370,7 @@ class Avatar {
     for (const n of JN) { const i = IX[n]; this.J[n].rotation.set(S[i], S[i + 1], S[i + 2]); }
     this.J.hips.position.y = 0.94 + S[K_HY];
     if (this.flash > 0) this.flash -= dt;
-    const f = Math.min(1.5, Math.max(0, this.flash) * 9); for (const m of this.mats) m.emissive.setRGB(f, f, f * 0.95); // white-out flash on hit (reference)
+    const f = Math.max(0, this.flash) * 4; for (const m of this.mats) m.emissive.setRGB(f * 0.9, f * 0.7, f * 0.6);
     this.tumble.rotation.set((st.tumX || 0) + (st.flipX || 0), 0, st.flipZ || 0); this.tumble.position.y = 0.95 - 0.73 * (st.lie || 0);
     // plant the feet: keep the lowest boot on the floor so legs never sink in (walking, standing, landing, crouching)
     const pinOk = st.grounded && !st.flipX && !st.flipZ && !((st.lie || 0) > 0.05) && !st.tumX; this.body.position.y = -0.95 + this.pin;

@@ -133,14 +133,14 @@ const Net = {
   snapOf(f) {
     const r = f.rag, c = f.cling;
     return { t: 's', n: ++this.seq, x: q2(f.x, 2), y: q2(f.y, 2), z: q2(f.z, 2), vx: q2(f.vx, 1), vy: q2(f.vy, 1), vz: q2(f.vz, 1), f: q2(f.face, 2), g: f.grounded ? 1 : 0, hp: Math.round(f.hp), fl: Math.round(f.flow), rg: r.on ? 1 : 0, rs: q2(r.spin, 2), ru: r.up ? 1 : 0, rt: q2(r.ut, 2),
-      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh, mh: f.maxHp, dm: q2(f.dmgMul, 2), sc: f.stance | 0 };
+      ko: f.ko ? 1 : 0, sn: f.stunT > 0 && !(f.frozenT > 0) ? 1 : 0, cl: c ? 1 : 0, cx: c ? c.nx : 0, cz: c ? c.nz : 0, mn: f.mantle ? 1 : 0, gl: f.glideT > 0 && !f.grounded ? 1 : 0, rd: f.ride ? 1 : 0, fz: f.frozenT > 0 ? 1 : 0, fd: f.flip ? f.flip.dir : 0, ac: f.act ? 1 : 0, dc: f.dashCh, mh: f.maxHp, dm: q2(f.dmgMul, 2), sc: f.stance | 0 };
   },
   recv(raw) {
     let m; try { m = JSON.parse(raw); } catch (e) { return; } const e = M.e;
     if (m.t === 'hello') { this.opp = { el: ELS.includes(m.el) ? m.el : 'earth', name: String(m.name || 'Player').slice(0, 16), elo: +m.elo || 1000, photo: m.photo || '', uid: m.uid }; this.helloGot = true; this.tryBegin(); return; }
     if (!M.net || !e || !e.remote) return;
     if (m.t === 's') { if (m.n > (this.lastN || 0) || m.n < 20) { this.lastN = m.n; e.applySnap(m); } }
-    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m); else if (m.t === 'fs') e.remoteFlyShot(m);
+    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m); else if (m.t === 'spk') e.remoteSpike(m); else if (m.t === 'ridestop') e.stopRide(true);
     else if (m.t === 'ko') { e.ko = true; e.hp = 0; }
     else if (m.t === 'tu') { if (M.st === 'fight') roundOver(m.w === 0 ? 1 : m.w === 1 ? 0 : -1); }
     else if (m.t === 'next') M.net.peerR = Math.max(M.net.peerR, m.r);
