@@ -112,4 +112,5 @@ v0.9.8  (new moves; every one of these was run headless against the real game co
 
 
 v0.9.9
-- Touch UI: action buttons are smaller (44 px, jump 50 px) and use SVG icons instead of glyphs/text labels (labels hidden on touch; names still show as tooltips on desktop). Pause button is smaller and moved down from the top edge. Icons live in index.html, sizes in style.css (end of file + touch section).
+- Touch UI: action buttons are smaller (44 px, jump 50 px) and use SVG icons instead of glyphs/text labels. Pause button is smaller and moved down from the top edge. Icons live in index.html, sizes in style.css.
+- Q E C F R touch buttons moved down the left side (two rows just above the HP/flow bars) so they are within thumb reach.

@@ -122,11 +122,11 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
 
 /* touch: Q E C F R move to the top-left so the right side only keeps LMB, RMB, DASH and JUMP */
 body.touch .ab{z-index:6}
-body.touch .ab[data-btn=q],body.touch .ab[data-btn=e],body.touch .ab[data-btn=c],body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{position:fixed;top:calc(14px + env(safe-area-inset-top))}
+body.touch .ab[data-btn=q],body.touch .ab[data-btn=e],body.touch .ab[data-btn=c],body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{position:fixed;top:auto;bottom:calc(104px + env(safe-area-inset-bottom))}
 body.touch .ab[data-btn=q],body.touch .ab[data-btn=f]{left:calc(14px + env(safe-area-inset-left))}
 body.touch .ab[data-btn=e],body.touch .ab[data-btn=r]{left:calc(66px + env(safe-area-inset-left))}
 body.touch .ab[data-btn=c]{left:calc(118px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:calc(68px + env(safe-area-inset-top))}
+body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:auto;bottom:calc(156px + env(safe-area-inset-bottom))}
 
 .ab.act{opacity:1;box-shadow:0 0 0 3px #ffd84a,0 0 18px rgba(255,216,74,.8)}
 
