@@ -1,4 +1,4 @@
-STONEFIRE ARENA v0.9.5 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
+STONEFIRE ARENA v0.9.9 - 1v1 elemental arena fighter (PWA, three.js). Original characters and art.
 Four elements: EARTH, FIRE, WATER, WIND (you pick one, the AI gets a random other). Over-the-shoulder camera with a crosshair you aim with, Flow meter, dash charges, wall cling/climb/mantle,
 spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Hard).
 
@@ -109,3 +109,7 @@ v0.9.8  (new moves; every one of these was run headless against the real game co
 - JUMP: every jump shows your element under your legs and boosts it a bit higher (+12%): water bubble, fire ball, air ball, rock.
 - Online: the slide and the spikes are replicated to the other player (ridestop / spk messages, rd flag in snapshots).
 - Tuning knobs: SPIKE_ROWS / RIDE_MAX / RIDE_DRAIN at the top of src/45-moves.js.
+
+
+v0.9.9
+- Touch UI: action buttons are smaller (44 px, jump 50 px) and use SVG icons instead of glyphs/text labels (labels hidden on touch; names still show as tooltips on desktop). Pause button is smaller and moved down from the top edge. Icons live in index.html, sizes in style.css (end of file + touch section).

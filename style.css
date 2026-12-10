@@ -32,13 +32,14 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 .ab.nof{opacity:.45}.ab.down{transform:scale(.92)}
 body.touch .ab,body.touch #jumpbtn,body.touch #joyzone,body.touch #btnPause{pointer-events:auto}
 #jumpbtn{display:none}
-body.touch #jumpbtn{display:block;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:64px;height:64px;border-radius:50%;background:#1d1824cc;border:3px solid #e9e4d8;font-weight:900;font-size:11px}
-body.touch #abs{flex-wrap:wrap;width:190px;justify-content:flex-end;gap:12px 8px;bottom:calc(28px + env(safe-area-inset-bottom))}
-body.touch .ab{width:56px;height:56px}
+body.touch #jumpbtn{display:flex;align-items:center;justify-content:center;position:absolute;right:calc(18px + env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));width:50px;height:50px;border-radius:50%;background:#1d1824cc;border:2px solid #e9e4d8;padding:0}
+body.touch #abs{flex-wrap:wrap;width:160px;justify-content:flex-end;gap:10px 8px;bottom:calc(24px + env(safe-area-inset-bottom))}
+body.touch .ab{width:44px;height:44px;border-width:2px}
+body.touch .ab small{display:none}
 #joyzone{position:absolute;left:0;bottom:0;width:46%;height:62%}
 #joybase{display:none;position:fixed;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:#ffffff1c;border:2px solid #fff6}
 #joyknob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:#fffb;transform:translate(-50%,-50%)}
-#btnPause{position:absolute;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:36px;height:36px;border-radius:8px;background:#0008;font-size:12px;pointer-events:auto}
+#btnPause{position:absolute;top:calc(48px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));width:32px;height:32px;border-radius:8px;background:#0008;pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:0}
 #banner{display:none;position:absolute;left:0;right:0;top:30%;text-align:center;font-size:clamp(30px,7vw,64px);font-weight:900;letter-spacing:.08em;text-shadow:0 4px 0 #000,0 0 24px #ff8a1f}
 #banner.pop{animation:pop .5s cubic-bezier(.2,1.6,.4,1)}@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 body.lowhp::after{content:'';position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 120px 20px #c0140c99;z-index:4}
@@ -123,8 +124,14 @@ h4{margin:12px 0 6px;font-size:11px;letter-spacing:.12em;opacity:.6}
 body.touch .ab{z-index:6}
 body.touch .ab[data-btn=q],body.touch .ab[data-btn=e],body.touch .ab[data-btn=c],body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{position:fixed;top:calc(14px + env(safe-area-inset-top))}
 body.touch .ab[data-btn=q],body.touch .ab[data-btn=f]{left:calc(14px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=e],body.touch .ab[data-btn=r]{left:calc(80px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=c]{left:calc(146px + env(safe-area-inset-left))}
-body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:calc(96px + env(safe-area-inset-top))}
+body.touch .ab[data-btn=e],body.touch .ab[data-btn=r]{left:calc(66px + env(safe-area-inset-left))}
+body.touch .ab[data-btn=c]{left:calc(118px + env(safe-area-inset-left))}
+body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:calc(68px + env(safe-area-inset-top))}
 
 .ab.act{opacity:1;box-shadow:0 0 0 3px #ffd84a,0 0 18px rgba(255,216,74,.8)}
+
+/* svg icons in the action buttons */
+.ab i{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.ab svg,#jumpbtn svg,#btnPause svg{width:54%;height:54%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #000a)}
+#btnPause svg{width:60%;height:60%;stroke-width:3}
+.ab.nof svg{opacity:.7}
