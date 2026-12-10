@@ -135,3 +135,17 @@ body.touch .ab[data-btn=f],body.touch .ab[data-btn=r]{top:auto;bottom:calc(156px
 .ab svg,#jumpbtn svg,#btnPause svg{width:62%;height:62%;fill:none;stroke:#fff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #000a)}
 #btnPause svg{width:60%;height:60%;stroke-width:3}
 .ab.nof svg{opacity:.7}
+
+/* touch layout v0.9.9e: thumb fan. Big LMB under the right thumb, a ring of RMB/DASH/JUMP, an outer ring of the 5 powers */
+body.touch .ab,body.touch #jumpbtn{position:fixed;left:auto;top:auto;border-radius:50%;border:2px solid #e9e4d8;z-index:6}
+body.touch .ab[data-btn=lmb]{width:64px;height:64px;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:1}
+body.touch .ab[data-btn=rmb]{width:46px;height:46px;right:calc(109px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:1}
+body.touch .ab[data-btn=dash]{width:46px;height:46px;right:calc(84px + env(safe-area-inset-right));bottom:calc(88px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:1}
+body.touch #jumpbtn{width:46px;height:46px;right:calc(39px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:1}
+body.touch .ab[data-btn=q]{width:40px;height:40px;right:calc(167px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:0.88}
+body.touch .ab[data-btn=e]{width:40px;height:40px;right:calc(154px + env(safe-area-inset-right));bottom:calc(90px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:0.88}
+body.touch .ab[data-btn=c]{width:40px;height:40px;right:calc(126px + env(safe-area-inset-right));bottom:calc(129px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:0.88}
+body.touch .ab[data-btn=f]{width:40px;height:40px;right:calc(86px + env(safe-area-inset-right));bottom:calc(156px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:0.88}
+body.touch .ab[data-btn=r]{width:40px;height:40px;right:calc(40px + env(safe-area-inset-right));bottom:calc(168px + env(safe-area-inset-bottom));left:auto;top:auto;opacity:0.88}
+body.touch .ab[data-btn=lmb]{border-width:3px;background:#2a1f18d9}
+body.touch .ab.nof{opacity:.5}

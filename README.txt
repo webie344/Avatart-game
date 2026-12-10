@@ -114,3 +114,4 @@ v0.9.8  (new moves; every one of these was run headless against the real game co
 v0.9.9
 - Touch UI: action buttons are smaller (44 px, jump 50 px) and use SVG icons instead of glyphs/text labels. Pause button is smaller and moved down from the top edge. Icons live in index.html, sizes in style.css.
 - Q E C F R touch buttons moved down the left side (two rows just above the HP/flow bars) so they are within thumb reach.
+- v0.9.9e: touch controls redesigned like CODM/Free Fire for thumbs-only play: big LMB under the right thumb, ring of RMB/DASH/JUMP, outer ring of Q E C F R (smaller, slightly faded). Right-side drag area and left joystick area stay free.
