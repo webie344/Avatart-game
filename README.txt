@@ -4,8 +4,8 @@ spire walls, ragdoll knockdowns, best-of-3 rounds against an AI (Easy/Normal/Har
 
 Controls (desktop): WASD move, mouse look + aim (click to capture the mouse), LMB 3-hit combo, RMB shot (boulder kick / fireball),
 Q / C / F powers, SHIFT dash (2 charges), Space jump (double jump), jump into a wall to cling, hold W to climb, P pause.
- EARTH: Q Spire Wall, C Rock Rise (platform), F Quake Wave.   FIRE: Q Flame Stream, C Fire Jet, F Fire Pillar.
- WATER: RMB Water Whip, Q Water Barrier (solid), C Wave Ride (leaves a slide path you move fast on), F Tsunami.
+ EARTH: Q Spire Wall (19 spikes - hold ATTACK to fire them one by one at the foe), C Rock Rise (platform), F Quake Wave.   FIRE: Q Flame Stream, C Fire Boost (ball of fire under your feet lifts you), F Fire Pillar.
+ WATER: RMB Water Whip, Q Water Barrier (solid), C Ice Slide (toggle: rides an ice path you steer; aim up to climb; press C again to stop), F Tsunami.
  WIND: RMB Air Blade, Q Cyclone (reflects shots), C Gust Leap (leap + glide), F Tornado (pulls then flings).
 Touch: left joystick, drag the right side to look, on-screen ability buttons + JUMP.
 
@@ -99,50 +99,13 @@ v0.9.7
 - FIRE PILLAR now erupts as a sustained spiralling fire column (helical flame streaks) that rises, narrows and fades, instead of a one-frame particle burst.
 - Wind/tornado helical streaks (v0.9.6). None of these seen in a browser.
 
-v0.9.8
-- NEW clips from your FBX files (Boxing, Inside_Crescent_Kick), converted with tools/fbxtool and wired in REMY_MAP (src/25-remy.js). Hands and feet now follow the real Remy bones while a clip plays, so shots and trails leave the visible fist/foot.
-- New skill slot G (one per element):
-  FIRE  CRESCENT KICK  air only: you hang in the air, do the inside crescent kick and throw a big fire crescent plus two smaller ones from your leg.
-  WIND  SKY FLIGHT     6 s of real flight (look up/down to climb/dive, WASD strafes, Space = lift, press G to land) with a tornado at the feet and a whirlwind at each hand. LMB = air blade, RMB = gale crescent while flying.
-  WATER TIDAL FLURRY   boxing combo (4 punches, last one a heavy finisher). Melee when the foe is close, water shots when not.
-  EARTH STONE BARRAGE  the same boxing combo with stone fists / rock shots.
-- TORNADO rebuilt (src/35-vortex.js): shader-drawn funnel with a ragged, swaying silhouette, spiralling dust streaks, flared base and a swirling dust ring on the ground. FIRE PILLAR uses the same shader as a flame column. Checked by rendering the shader headless; the game itself has NOT been run in a browser.
-- HUD: buttons are smaller and use SVG icons instead of names (ring colour = your element). Q E C F R G sit in the top-left group, moved lower on touch.
 
-
-v0.9.9
-- FIXED the "avatar just stands" during Tidal Flurry / Stone Barrage (G): the Mixamo Boxing clip is only a guard stance plus one jab, and the game had no punching pose of its own, so four punches fired while the body barely moved. Boxing now uses a procedural 4-punch combo (jab, cross, hook, lunging finisher) with hip/shoulder rotation and a forward step, timed to the same 0.34/0.54/0.80/1.20 s release times as the power (pose 'boxing' in src/20-avatar.js). The Boxing clip is no longer mapped.
-- FIXED Wind SKY FLIGHT lying flat: the pose was a "superman" with the hips pitched ~57 deg forward. The avatar now stands UPRIGHT on the air, toes pointed, arms flowing out, leaning only a little when climbing or diving (pose 'fly').
-- NEW clips converted from your FBX files with tools/fbxtool/addclips.py and registered in REMY_CLIPS (src/25-remy.js): hurricane (Hurricane_Kick), frisbee (Frisbee_Throw), gkthrow (Goalkeeper_Overhand_Throw), cast (Casting_Spell), shoulder (Shoulder_Throw__Aggressor). NOT wired to powers yet.
-- Service worker cache bumped to v0.9.9 so old cached files are not served.
-- Checked in a real headless Chromium run of the actual game (screenshots of the moves), not only offline maths.
-
-
-v0.9.10 (reference-video pass, part 1: clips wired to powers with release-frame timing)
-- REMY_SEG (src/25-remy.js) plays only the useful frames of the long new clips; each power's dur/fire is set so the effect spawns on the clip's release frame.
-- RMB 3rd swing: Earth BOULDER = goalkeeper overhand throw, big 0.9-radius boulder leaves the right hand; Fire FIREBALL = same overhand throw, bigger fireball; Water/Wind = frisbee sidearm throw. (cast() sets act.anim/dur/fire for sweepI===2.)
-- ROCK RISE uses the shoulder-throw bend-and-lift, with a rubble burst, dust ring and floor crack at release.
-- LIGHTNING uses the casting-spell clip: low stance, bolts spiral around the body and a ground ring while charging (new pretick hook), thrust and bolt on release.
-- FIRE PILLAR uses the casting-spell thrust.
-- FLAME STREAM now streams from BOTH hands (twin rows like the reference).
-- Tested in headless Chromium with screenshots of each move.
-- STILL TO DO from the reference videos: quake-wave rock carpet, fire-jet vertical launch column, white hit flash, red low-HP screen edge / LOWFLOW tag, crescent kick ring look, Spire Wall rock look.
-
-
-v0.9.11 (reference-video pass, part 2: everything from the list)
-- SPIRE WALL: tall faceted flat-shaded grey rock cluster (main shard + 3 leaning shards, GSP geometry) like the reference.
-- QUAKE WAVE: wider rock carpet (side spires every other step), 4x rubble chunks plus tan chunks on both sides of the wave.
-- FIRE JET: no more somersault; leans flat when flying level, stays upright on a vertical launch, with a fire column under the launch, ground ring and embers.
-- CRESCENT KICK (Fire G): now plays the Hurricane Kick clip (dur 1.6 s, kick lands at 1.16 s) with fire rings round the body while it spins; fxTrail window moved to match.
-- HIT FLASH: white-out flash on hit (both avatars), replaces the faint orange tint.
-- LOW HP: red-pink pulsing screen edge under 35% HP (#vig in index.html/style.css, updated in UI.hud). LOW FLOW tag already existed.
-- All 11 imported clips now used: hurricane (crescent), frisbee, gkthrow, cast, shoulder (see v0.9.10).
-- Verified in headless Chromium with screenshots of Spire Wall, Quake Wave, Fire Jet, Crescent Kick, Rock Rise, Lightning, boulder throw, boxing combo and upright flight.
-- NOTE: close-up fire is bright; if the jet trail is too strong on your phone, lower the size in the A.type==='jet' block of src/40-combat.js.
-
-
-v0.9.12
-- Menu now shows "BUILD v0.9.12 · body: Remy · clips 16/16" so you can tell which build is running and whether the body and every clip loaded.
-- EARTH RMB is now a two-step BOULDER: press once = BOULDER RISE (bend, pull a boulder out of the ground; it hovers and follows you for 7 s); press again = BOULDER KICK (leg-sweep clip) launches it at your aim point (22 dmg, big splash). Online sends 'rmb2' for the kick.
-- HURRICANE / CRESCENT KICK (Fire G) now works from the GROUND: you hop up into the Hurricane Kick clip. Before, it only worked already airborne, which is why it was never seen.
-- ARCHED SWIPE (swipeArc in src/40-combat.js): a glowing element-coloured arc sweeps round every leg-sweep RMB, the boulder kick, and repeated tilted arcs around the spinning hurricane kick.
+v0.9.8  (new moves; every one of these was run headless against the real game code - spike firing, slide, flight, jump orbs, remote-player paths - but not yet seen on a phone)
+- EARTH Spire Wall now raises 19 spikes (SPIKE_ROWS in src/45-moves.js). While spikes stand, holding ATTACK fires them one by one (every ~0.13 s, closest to the foe first): each tears free, tilts, slides along the ground, homes a little and slams into the foe (5 damage, short stun). The attack button shows how many are left.
+- ICE SLIDE (water C) is now a toggle: it keeps going until you press C again (or jump / dash / get hit / run out of flow, max 14 s). Steer left/right with the move stick, aim up to make the ice climb and aim down to come back to the floor. Ice tiles are laid under your feet (with pillars when high up). You can fire your other powers while sliding; touching the foe knocks them back.
+- FIRE BOOST (fire C): a ball of fire under your feet lifts you off the ground (no more fire from the hands).
+- AIR: Gust Leap / glide now carries you on a ball of air (flight lasts 2.3 s); no tornado.
+- New firm FLY stance for both: wide legs, soft knees, leaning into the flight, arms out.
+- JUMP: every jump shows your element under your legs and boosts it a bit higher (+12%): water bubble, fire ball, air ball, rock.
+- Online: the slide and the spikes are replicated to the other player (ridestop / spk messages, rd flag in snapshots).
+- Tuning knobs: SPIKE_ROWS / RIDE_MAX / RIDE_DRAIN at the top of src/45-moves.js.
