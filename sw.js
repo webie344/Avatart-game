@@ -1,6 +1,6 @@
 /* Stonefire Arena service worker: offline shell. Bump VER when files change. */
 const VER = 'stonefire-v0.9.9e';
-const CORE = ['./', './index.html', './style.css?v=099e', './app.js?v=099e', './netconfig.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const CORE = ['./', './index.html', './style.css?v=099f', './app.js?v=099f', './netconfig.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VER).then((c) => Promise.all(CORE.map((u) => c.add(u).catch(() => {})))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VER).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

@@ -1389,8 +1389,8 @@ class Fighter {
   constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, ride: null, mount: null, spikes: [], spkCd: 0, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
-      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
-    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false);
+      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0, s: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
+    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false); this.dropShield(false);
   }
   handPos(side) { return this.av.wp('h' + side); }
   swingPos() { const a = this.act; if (a && a.def && a.def.anim === 'skystrike') return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
@@ -1400,6 +1400,7 @@ class Fighter {
     if (this.remote) { if (M.st !== 'fight' || this.ko) return false; this.av.flash = 0.18; if (src && src.isP) M.hitMark = 0.15; if (!(o.stun === 0 || o.keep)) { fxEl(src ? src.el : 'earth', this.x, this.y + 1.1, this.z, o.heavy ? 18 : 9, o.heavy ? 8 : 5, o.heavy ? 1.4 : 1); FX.ring(this.x, this.y + 1.1, this.z, 0.2, o.heavy ? 2.2 : 1.2, 0.25, '#ffffff'); Snd.play(o.heavy ? 'big' : 'hit'); G.shake = Math.max(G.shake, o.heavy ? 0.6 : 0.25); G.hitstop = Math.max(G.hitstop, o.heavy ? 0.07 : 0.035); } return true; }
     if (this.ko || this.iT > 0 || this.rag.on || M.st !== 'fight') return false;
     if (src && src.dmgMul) dmg *= src.dmgMul;
+    if (this.sh && this.shieldTake(src, dmg, kx, kz)) return false;
     if (this.frozenT > 0) { dmg *= 1.5; this.dropIce(true); this.frozenT = 0; this.stunT = 0; o = Object.assign({}, o, { heavy: true, up: Math.max(o.up || 0, 5) }); }
     else if (this.armorT > 0) { dmg *= 0.45; o = Object.assign({}, o, { stun: 0, keep: true, heavy: false, up: 0 }); FX.chunks(this.x, this.y + 1.1, this.z, 3, 4, '#8a8479'); }
     this.combatT = 3;
@@ -1436,7 +1437,7 @@ class Fighter {
     if (this.dashCh < this.dashMax) { this.dashRc += dt; if (this.dashRc >= CFG.dashRecharge) { this.dashRc = 0; this.dashCh++; } } else this.dashRc = 0;
     if (this.flowIdle > 0) this.flowIdle -= dt; else this.flow = Math.min(CFG.flowMax, this.flow + CFG.flowRegen * this.flowMul * dt);
     if (this.combatT > 0) this.combatT -= dt; if (foe && Math.hypot(foe.x - this.x, foe.z - this.z) < 8 && M.st === 'fight') this.combatT = Math.max(this.combatT, 0.5);
-    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
+    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); } this.updateShield(dt);
     if (this.frozenT > 0) { this.frozenT -= dt; this.stunT = Math.max(this.stunT, 0.06); if (this.frozenT <= 0) { this.dropIce(true); this.stunT = 0; } }
     if (this.rag.on || this.ko) this.ragStep(dt);
     else { if (this.stunT > 0 && !(this.frozenT > 0)) this.stunT -= dt; this.control(dt, I, foe); this.move(dt, I); }
@@ -1460,7 +1461,7 @@ class Fighter {
       this.tx += s.vx * dt; this.tz += s.vz * dt; if (!s.g) this.ty += s.vy * dt; const k = 1 - Math.exp(-20 * dt);
       if (Math.hypot(this.tx - this.x, this.tz - this.z) > 7 || Math.abs(this.ty - this.y) > 5) { this.x = this.tx; this.y = this.ty; this.z = this.tz; } else { this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k; this.z += (this.tz - this.z) * k; }
     }
-    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
+    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); } this.updateShield(dt);
     if (this.act) this.control(dt, this.I, foe);
     if (!this.ko) this.handFx(); this.sync(dt);
   }
@@ -1489,8 +1490,8 @@ class Fighter {
       FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -dx * 6, dz: -dz * 6, size: 0.9 }); Snd.play('dash'); G.fovK = 0.8; if (this === M.p && Net.on) Net.send({ t: 'dash', dx, dz });
     }
     if (!this.act && !this.cling && !this.mantle && this.stunT <= 0 && canAct) {
-      if (I.lmb) { if (this.spikeReady()) { if (this.spkCd <= 0 && this.fireSpike(I, foe)) { this.spkCd = 0.13; this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.14 }; } } else this.startAtk(I, foe); }
-      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r']) if (I[k]) { if (this.cast(k, I)) break; }
+      if (I.lmb) { if (this.boulderReady()) { if (this.fireBoulder(I)) { this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.28 }; } } else if (this.spikeReady() && this.spkCd > 0) { /* next spike is coming */ } else if (this.spikeReady() && this.fireSpike(I, foe)) { this.spkCd = 0.13; this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.14 }; } else this.startAtk(I, foe); }
+      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r', 's']) if (I[k]) { if (this.cast(k, I)) break; }
     }
     if (this.spkCd > 0) this.spkCd -= dt;
     const A = this.act; if (!A) return; A.t += dt;
@@ -1666,7 +1667,7 @@ function aiIntent(f, foe, dt) {
     else if (f.el === 'fire' && dist > 4 && dist < 22 && ready('e') && Math.random() < D.abil * dt * 0.5) I.e = true;
     else if (f.el === 'water' && dist > 4 && dist < 15 && ready('e') && Math.random() < D.abil * dt * 0.5) I.e = true;
     else if (f.el === 'wind' && dist < 8 && ready('e') && Math.random() < D.abil * dt * 0.7) I.e = true;
-    else if (f.el === 'earth' && f.armorT <= 0 && ready('e') && Math.random() < D.abil * dt * 0.4) I.e = true;
+    else if (dist < 10 && !f.sh && ready('s') && Math.random() < D.abil * dt * 0.3) I.s = true;
     else if (dist > 4 && dist < 18 && ready('r') && Math.random() < D.abil * dt * 0.4) I.r = true;
     else if (dist > 6 && ready('c') && Math.random() < D.abil * dt * 0.35) I.c = true;
     else if (dist > 5 && ready('f') && Math.random() < D.abil * dt * 0.45) I.f = true;
@@ -1872,18 +1873,22 @@ function spikeWall(f) {
   });
 }
 Fighter.prototype.spikeReady = function () { if (!this.spikes) return 0; this.spikes = this.spikes.filter((s) => M.spires.includes(s)); return this.spikes.length; };
+/* a spike can only be fired when it is close to you and in front of you, and it flies straight where you are facing (no auto-aim) */
+const SPIKE_RANGE = 7.5, SPIKE_ARC = 1.0;
 Fighter.prototype.fireSpike = function (I, foe) {
   if (!this.spikeReady()) return false;
-  const tgt = foe && !foe.ko ? foe : null, ang = tgt ? Math.atan2(tgt.x - this.x, tgt.z - this.z) : I.faceYaw;
-  let best = null, bd = 1e9; // the spike closest to the direction of the target goes first, so the wall peels off from the front
-  for (const s of this.spikes) { if (s.rise < 0.85) continue; const a = Math.abs(angDiff(ang, Math.atan2(s.g.position.x - this.x, s.g.position.z - this.z))); if (a < bd) { bd = a; best = s; } }
+  const ang = I.faceYaw; let best = null, bd = 1e9;
+  for (const s of this.spikes) {
+    if (s.rise < 0.85) continue; const sx = s.g.position.x, sz = s.g.position.z; if (Math.hypot(sx - this.x, sz - this.z) > SPIKE_RANGE) continue;
+    const a = Math.abs(angDiff(ang, Math.atan2(sx - this.x, sz - this.z))); if (a > SPIKE_ARC) continue; if (a < bd) { bd = a; best = s; }
+  }
   if (!best) return false;
   const s = best, sx = s.g.position.x, sz = s.g.position.z;
   this.spikes.splice(this.spikes.indexOf(s), 1); const si = M.spires.indexOf(s); if (si >= 0) M.spires.splice(si, 1); if (s.coll) { killColl(s.coll); s.coll = null; }
   fxEl('earth', sx, 0.3, sz, 6, 4, 0.9); Snd.play('rock');
   const piv = new THREE.Group(); piv.rotation.order = 'YXZ'; piv.position.set(sx, 0, sz); s.g.position.set(0, 0, 0); piv.add(s.g); W.scene.add(piv); // pivot sits at the spike's base; the cone points along +y until it tilts over
-  const dx = (tgt ? tgt.x : this.x + Math.sin(ang) * 20) - sx, dz = (tgt ? tgt.z : this.z + Math.cos(ang) * 20) - sz, dl = Math.hypot(dx, dz) || 1;
-  (M.spk = M.spk || []).push({ g: piv, owner: this, x: sx, y: 0, z: sz, dx: dx / dl, dy: 0, dz: dz / dl, h: s.h, t: 0, sp: 0, hit: false });
+  const dx = Math.sin(ang), dz = Math.cos(ang);
+  (M.spk = M.spk || []).push({ g: piv, owner: this, x: sx, y: 0, z: sz, dx, dy: 0, dz, h: s.h, t: 0, sp: 0, hit: false });
   if (this === M.p && Net.on) Net.send({ t: 'spk', fy: +ang.toFixed(3) });
   return true;
 };
@@ -1896,10 +1901,6 @@ function updateSpikes(dt) {
       const u = k.t / U; k.y = 0.15 + 0.7 * u; k.g.rotation.y = Math.atan2(k.dx, k.dz); k.g.rotation.x = u * (Math.PI / 2); k.g.position.set(k.x, k.y, k.z);
     } else {
       k.sp = Math.min(40, (k.sp || 16) + 70 * dt);
-      if (foe && !foe.ko) { // gentle homing so a moving target still gets hit
-        let tx = foe.x - k.x, ty = foe.y + 0.85 - k.y, tz = foe.z - k.z; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl; const b = Math.min(1, 3.2 * dt);
-        k.dx += (tx - k.dx) * b; k.dy += (ty - k.dy) * b; k.dz += (tz - k.dz) * b; const dl = Math.hypot(k.dx, k.dy, k.dz) || 1; k.dx /= dl; k.dy /= dl; k.dz /= dl;
-      }
       k.x += k.dx * k.sp * dt; k.y = Math.max(0.45, k.y + k.dy * k.sp * dt); k.z += k.dz * k.sp * dt;
       k.g.rotation.y = Math.atan2(k.dx, k.dz); k.g.rotation.x = Math.PI / 2 - Math.asin(clamp(k.dy, -0.95, 0.95)); k.g.position.set(k.x, k.y, k.z);
       FX.emit(k.x, 0.2, k.z, 1, { kind: 'dust', spd: 0.8, size: 0.8, life: 0.6 }); if (Math.random() < 0.3) FX.chunks(k.x, 0.3, k.z, 1, 2);
@@ -1920,6 +1921,126 @@ function updateSpikes(dt) {
 /* called once per frame from the main loop */
 function updateMoves(dt) { updateTiles(dt); updateSpikes(dt); }
 function clearMoves() { for (const t of (M.tiles || [])) W.scene.remove(t.g); M.tiles = []; for (const k of (M.spk || [])) W.scene.remove(k.g); M.spk = []; for (const f of [M.p, M.e]) { if (f) { f.dropMount && f.dropMount(); f.ride = null; f.spikes = []; } } }
+/* ============ shields: one SHIELD power per element (button X / touch shield icon) ============
+   water  -> sphere of water around the avatar        wind -> sphere of swirling air around the avatar
+   fire   -> wall of flame held in front of the avatar earth -> a gigantic boulder rises from the ground in front;
+                                                       press attack to blast it at the enemy
+   Ball shields block hits from every side, the flame wall and the boulder only block hits that come from their front. */
+const SH_COL = { fire: '#ff9a2a', water: '#7fd0ff', wind: '#ffffff', earth: '#c4b49a' };
+
+function _shMat(o) { return new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }, o)); }
+function _shSpr(g, tex, col, sc, additive, op) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: fxT(tex), color: col, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, opacity: op, fog: false }));
+  s.scale.set(sc, sc, 1); g.add(s); return s;
+}
+function _shBall(g, rad, mat, y) { const m = new THREE.Mesh(GSH, mat); m.scale.setScalar(rad); m.position.y = y == null ? 1.0 : y; g.add(m); return m; }
+
+/* ---- look + per-frame animation of each shield; each returns a tick(dt, t, s) ---- */
+function buildShieldVisual(el, kind, g) {
+  const ADD = THREE.AdditiveBlending, R = 1.6;
+  if (kind === 'ball' && el === 'water') {
+    const shell = _shBall(g, R, _shMat({ color: '#4db4ff', opacity: 0.2 })), flow = _shBall(g, R * 0.98, _shMat({ map: fxT('wtileO'), color: '#bfe6ff', opacity: 0.24 }));
+    const rim = _shBall(g, R * 1.05, _shMat({ color: '#9fdcff', opacity: 0.14, side: THREE.BackSide, blending: ADD })), glint = _shSpr(g, 'glow', '#ffffff', 0.9, true, 0.9), glow = _shSpr(g, 'glow', '#3fb0ff', R * 2.6, true, 0.28), drops = [];
+    glint.position.set(-0.55, 1.75, 0.9); glow.position.y = 1.0;
+    for (let k = 0; k < 7; k++) drops.push(_shSpr(g, 'drop', '#9fdcff', 0.34, false, 0.95));
+    return (dt, t) => {
+      flow.rotation.y += dt * 1.6; fxT('wtileO').offset.x = (t * 0.3) % 1; shell.scale.setScalar(R * (1 + 0.03 * Math.sin(t * 7))); rim.scale.setScalar(R * (1.05 + 0.025 * Math.sin(t * 5 + 1))); glow.scale.setScalar(R * (2.5 + 0.2 * Math.sin(t * 6)));
+      drops.forEach((d, k) => { const a = t * 2.6 + k * 0.9, h = 1.0 + Math.sin(t * 1.7 + k * 1.9) * 1.0; d.position.set(Math.cos(a) * R * Math.sqrt(Math.max(0.05, 1 - ((h - 1) / R) ** 2)), h, Math.sin(a) * R * Math.sqrt(Math.max(0.05, 1 - ((h - 1) / R) ** 2))); });
+    };
+  }
+  if (kind === 'ball') { // wind
+    const shell = _shBall(g, R, _shMat({ color: '#e9f7ff', opacity: 0.08, blending: ADD })), sw = _shBall(g, R * 0.99, _shMat({ map: fxT('streakO'), color: '#ffffff', opacity: 0.32, blending: ADD })), glow = _shSpr(g, 'glow', '#bfe6ff', R * 2.6, true, 0.25), rings = [], wisps = [];
+    glow.position.y = 1.0;
+    for (let k = 0; k < 3; k++) { const m = new THREE.Mesh(new THREE.TorusGeometry(R * 0.96, 0.03, 6, 48), _shMat({ color: '#ffffff', opacity: 0.5, blending: ADD })); m.position.y = 1.0; m.rotation.set(k * 1.05, k * 0.7, k * 0.4); g.add(m); rings.push(m); }
+    for (let k = 0; k < 6; k++) wisps.push(_shSpr(g, k % 2 ? 'wispA' : 'wispB', '#ffffff', 1.5, true, 0.5));
+    return (dt, t) => {
+      sw.rotation.y += dt * 5; fxT('streakO').offset.y = -((t * 0.8) % 1); shell.scale.setScalar(R * (1 + 0.025 * Math.sin(t * 8)));
+      rings.forEach((m, k) => { m.rotation.y += dt * (k % 2 ? -5.5 : 6.5); m.rotation.x += dt * (k + 1) * 0.6; });
+      wisps.forEach((w, k) => { const a = t * 4.4 + k * 1.047, h = 1.0 + Math.sin(t * 2.5 + k * 2) * 0.9, rr = R * Math.sqrt(Math.max(0.05, 1 - ((h - 1) / R) ** 2)); w.position.set(Math.cos(a) * rr, h, Math.sin(a) * rr); w.material.rotation = t * 3 + k; });
+    };
+  }
+  if (kind === 'front') { // fire wall, an open arc of flame in front of the avatar (+z is forward)
+    const ARC = 2.1, wall = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.75, 2.5, 20, 1, true, -ARC / 2, ARC), _shMat({ color: '#ff6a10', opacity: 0.16, blending: ADD })), core = new THREE.Mesh(new THREE.CylinderGeometry(1.66, 1.66, 2.3, 20, 1, true, -ARC / 2, ARC), _shMat({ color: '#ffb43a', opacity: 0.08, blending: ADD })), fl = [];
+    wall.position.y = 1.25; core.position.y = 1.2; g.add(wall); g.add(core);
+    for (let k = 0; k < 7; k++) { const a = (k / 6 - 0.5) * ARC, s = _shSpr(g, k % 2 ? 'flameA' : 'flameB', ['#ff9a2a', '#ff7a1a', '#ffb43a'][k % 3], 1.6, true, 0.55); s.position.set(Math.sin(a) * 1.75, 1.0, Math.cos(a) * 1.75); fl.push({ s, a, ph: Math.random() * 6 }); }
+    const halo = _shSpr(g, 'glow', '#ff6a14', 3.2, true, 0.12); halo.position.set(0, 1.2, 1.5);
+    return (dt, t, s) => {
+      wall.material.opacity = 0.15 + 0.05 * Math.sin(t * 13); halo.scale.setScalar(3.1 + 0.3 * Math.sin(t * 9));
+      for (const f of fl) { const k = 1 + 0.22 * Math.sin(t * 14 + f.ph); f.s.scale.set(1.2 * k, 1.9 * k, 1); f.s.position.y = 1.1 + 0.18 * Math.sin(t * 10 + f.ph); f.s.material.rotation = Math.sin(t * 6 + f.ph) * 0.25; }
+      if (Math.random() < 0.5) { const a = (Math.random() - 0.5) * ARC + s.yaw; FX.emit(s.px + Math.sin(a) * 1.7, s.py + 0.4 + Math.random() * 1.6, s.pz + Math.cos(a) * 1.7, 1, { kind: 'fire', spd: 0.4, dy: 1.6, size: 0.55, life: 0.6 }); }
+    };
+  }
+  return () => {};
+}
+
+Fighter.prototype.dropShield = function (burst) {
+  const s = this.sh; if (!s) return; this.sh = null;
+  if (s.g) { W.scene.remove(s.g); if (burst) { const c = SH_COL[this.el]; FX.ring(this.x, this.y + 1.0, this.z, 0.6, 3.2, 0.35, c); fxEl(this.el, this.x, this.y + 1.0, this.z, 14, 6, 1.2); Snd.play(this.el === 'water' ? 'water' : this.el === 'fire' ? 'fire' : 'wind'); } }
+};
+
+Fighter.prototype.raiseShield = function (kind) {
+  this.dropShield(false); const el = this.el, [fx, fz] = fwdOf(this.face);
+  if (kind === 'boulder') {
+    let x = clamp(this.x + fx * 3.4, -(CFG.HX - 1.8), CFG.HX - 1.8), z = clamp(this.z + fz * 3.4, -(CFG.HZ - 1.8), CFG.HZ - 1.8);
+    const g = new THREE.Group(), body = solid(geoRock(0), toonMat('#86817a'), 1.9, 1.75, 1.9, 0.06);
+    body.position.y = 1.35; g.add(body);
+    for (let k = 0; k < 5; k++) { const a = k / 5 * TAU + 0.4, b = solid(geoRock(1 + (k % 2)), toonMat(k % 2 ? '#9a948b' : '#76716a'), 0.6, 0.5, 0.6, 0.04); b.position.set(Math.cos(a) * 1.7, 0.3, Math.sin(a) * 1.7); b.rotation.y = a; g.add(b); }
+    g.position.set(x, 0, z); g.rotation.y = Math.random() * TAU; g.scale.y = 0.01; W.scene.add(g);
+    const coll = addColl(x, z, 3.1, 3.1, 0, g); coll.hp = 95; coll.owner = this;
+    const sp = { g, coll, h: 3.3, life: 12, rise: 0, speed: 3.4, owner: this, flash: 0, el: 'earth' }; M.spires.push(sp);
+    const foe = foeOf(this); if (foe && !foe.ko && !foe.rag.on && Math.hypot(foe.x - x, foe.z - z) < 2.5 && foe.y < 1) foe.hurt(this, 8, (foe.x - x) * 4, (foe.z - z) * 4, { up: 9, stun: 0.4 });
+    FX.crack(x, z, 3.6); FX.ring(x, 0.1, z, 0.6, 4, 0.45, '#c4b49a'); fxEl('earth', x, 0.3, z, 22, 6, 1.4); G.shake = Math.max(G.shake, 0.5); Snd.play('big');
+    this.sh = { kind, el, sp, t: 0, life: 12, ang: this.face, cone: 1.25 }; return;
+  }
+  const g = new THREE.Group(); W.scene.add(g);
+  this.sh = { kind, el, g, t: 0, life: kind === 'ball' ? 5.5 : 5, hp: kind === 'ball' ? 46 : 52, ang: this.face, yaw: this.face, cone: kind === 'ball' ? Math.PI : 1.4, px: this.x, py: this.y, pz: this.z };
+  this.sh.tick = buildShieldVisual(el, kind, g); g.position.set(this.x, this.y, this.z); g.rotation.y = this.face;
+  FX.ring(this.x, this.y + 0.2, this.z, 0.4, 2.8, 0.35, SH_COL[el]); if (el !== 'fire') fxEl(el, this.x, this.y + 1.0, this.z, 12, 5, 1.1); G.shake = Math.max(G.shake, 0.2); Snd.play(el === 'water' ? 'water' : el === 'fire' ? 'fire' : 'wind');
+};
+
+Fighter.prototype.updateShield = function (dt) {
+  const s = this.sh; if (!s) return; s.t += dt;
+  if (s.kind === 'boulder') { if (!M.spires.includes(s.sp) || (s.sp.coll && s.sp.coll.hp <= 0) || this.ko) this.sh = null; return; } // the spire system raises it, ages it and breaks it
+  if (this.ko || s.t >= s.life) { this.dropShield(true); return; }
+  s.yaw = dampAng(s.yaw, this.face, 14, dt); s.px = this.x; s.py = this.y; s.pz = this.z;
+  const g = s.g, pop = Math.min(1, s.t / 0.22), out = Math.min(1, (s.life - s.t) / 0.35), sc = (1 - (1 - pop) * (1 - pop)) * (0.4 + 0.6 * out);
+  g.position.set(this.x, this.y, this.z); g.rotation.y = s.kind === 'front' ? s.yaw : g.rotation.y; g.scale.setScalar(Math.max(0.01, sc)); s.tick(dt, G.t, s);
+};
+
+/* returns true when the shield took the hit (the fighter is not hurt) */
+Fighter.prototype.shieldTake = function (src, dmg, kx, kz) {
+  const s = this.sh; if (!s) return false;
+  let ax = -kx, az = -kz; if (src && src !== this) { ax = src.x - this.x; az = src.z - this.z; }
+  const a = Math.atan2(ax, az);
+  if (s.kind !== 'ball' && Math.abs(angDiff(s.kind === 'front' ? s.yaw : s.ang, a)) > s.cone) return false; // came from behind the wall / boulder
+  const l = Math.hypot(ax, az) || 1, hx = this.x + ax / l * 1.6, hz = this.z + az / l * 1.6, col = SH_COL[this.el];
+  FX.ring(hx, this.y + 1.1, hz, 0.2, 1.5, 0.22, col); fxEl(this.el, hx, this.y + 1.1, hz, 7, 4, 0.9); G.shake = Math.max(G.shake, 0.15); G.hitstop = Math.max(G.hitstop, 0.02); Snd.play('hit');
+  if (src && src.isP) M.hitMark = 0.1;
+  if (s.kind === 'boulder') { const c = s.sp.coll; if (c) { c.hp -= dmg; c.flash = 0.15; } FX.chunks(hx, this.y + 1.2, hz, 3, 4, '#8a8479'); return true; }
+  s.hp -= dmg; if (s.hp <= 0) this.dropShield(true);
+  return true;
+};
+
+/* ---- earth: blast the boulder with the attack button ---- */
+Fighter.prototype.boulderReady = function () { const s = this.sh; return !!(s && s.kind === 'boulder' && M.spires.includes(s.sp) && s.sp.rise > 0.8); };
+Fighter.prototype.fireBoulder = function (I, fromNet) {
+  if (!this.boulderReady()) return false;
+  const sp = this.sh.sp, bx = sp.g.position.x, bz = sp.g.position.z, by = 1.9; this.sh = null;
+  W.scene.remove(sp.g); if (sp.coll) killColl(sp.coll); const i = M.spires.indexOf(sp); if (i >= 0) M.spires.splice(i, 1);
+  let d = I.aimDir; if (I.aimPt) { const px = I.aimPt.x - bx, py = I.aimPt.y - by, pz = I.aimPt.z - bz, pl = Math.hypot(px, py, pz); if (pl > 4) d = V3(px / pl, py / pl, pz / pl); }
+  fxEl('earth', bx, 1.2, bz, 26, 7, 1.6); FX.chunks(bx, 1.2, bz, 10, 7); FX.ring(bx, 0.1, bz, 0.5, 4, 0.4, '#c4b49a'); FX.crack(bx, bz, 3); G.shake = Math.max(G.shake, 0.55); Snd.play('big');
+  spawnProj({ owner: this, kind: 'rock', x: bx, y: by, z: bz, dx: d.x, dy: d.y, dz: d.z, spd: 34, g: 3, r: 1.5, dmg: 28, kb: 18, up: 8, heavy: true, splash: 3.2, life: 2.6 });
+  if (this === M.p && Net.on && !fromNet) Net.send({ t: 'bld', ad: [d.x, d.y, d.z].map((v) => +v.toFixed(3)) });
+  return true;
+};
+Fighter.prototype.remoteBoulder = function (m) { this.fireBoulder({ aimDir: V3(m.ad[0], m.ad[1], m.ad[2]) }, true); };
+
+/* ---- the SHIELD power of every element ---- */
+CAST.earth.s = { name: 'BOULDER SHIELD', cost: 30, cd: 12, anim: 'slam', dur: 0.55, fire: 0.25, slow: 0.3, go(f) { f.raiseShield('boulder'); } };
+CAST.fire.s = { name: 'FLAME SHIELD', cost: 22, cd: 9, anim: 'push', dur: 0.5, fire: 0.2, slow: 0.4, go(f) { f.raiseShield('front'); } };
+CAST.water.s = { name: 'WATER SPHERE', cost: 25, cd: 11, anim: 'armor', dur: 0.5, fire: 0.2, slow: 0.4, go(f) { f.raiseShield('ball'); } };
+CAST.wind.s = { name: 'AIR SPHERE', cost: 25, cd: 11, anim: 'armor', dur: 0.5, fire: 0.2, slow: 0.4, go(f) { f.raiseShield('ball'); } };
+delete CAST.earth.e; // the orbiting stone armour is gone: the boulder shield replaces it
 /* ============ input (keyboard + mouse look, touch) and the third-person over-the-shoulder camera ============ */
 const CAM = { yaw: Math.PI / 2, pitch: 0.2, dist: 4.0, sh: 0.8, x: 0, y: 3, z: 0, snap: true, fov: 62 };
 const camFwd = () => { const cp = Math.cos(CAM.pitch); return V3(Math.sin(CAM.yaw) * cp, Math.sin(CAM.pitch), Math.cos(CAM.yaw) * cp); };
@@ -1931,7 +2052,7 @@ const IN = {
   clear() { this.q = {}; this.held.lmb = false; },
   lock() { if (TOUCH) return; const cv = $('gl'); try { const r = cv.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } },
   init() {
-    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'r' };
+    const map = { Space: 'jump', ShiftLeft: 'dash', ShiftRight: 'dash', KeyQ: 'q', KeyC: 'c', KeyF: 'f', KeyE: 'e', KeyR: 'r', KeyX: 's' };
     window.addEventListener('keydown', (e) => {
       if (e.repeat) { if (map[e.code]) e.preventDefault(); return; } this.keys[e.code] = true; Snd.init();
       const a = map[e.code]; if (a) { this.press(a); e.preventDefault(); }
@@ -1995,7 +2116,7 @@ function playerIntent() {
     const ex = e.x - o.x, ey = e.y + 1.1 - o.y, ez = e.z - o.z, el = Math.hypot(ex, ey, ez) || 1;
     if (el > 3 && (dir.x * ex + dir.y * ey + dir.z * ez) / el > Math.cos(0.11)) { dir = V3(ex / el, ey / el, ez / el); pt = V3(e.x, e.y + 1.1, e.z); }
   }
-  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), e: IN.take('e'), r: IN.take('r'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
+  return { mx, mz, faceYaw: CAM.yaw, aimDir: dir, aimPt: pt, jump: IN.take('jump'), dash: IN.take('dash'), lmb: IN.held.lmb || IN.take('lmb'), rmb: IN.take('rmb'), q: IN.take('q'), s: IN.take('s'), e: IN.take('e'), r: IN.take('r'), c: IN.take('c'), f: IN.take('f'), fwdIntent: sy > 0.2 };
 }
 
 function updateCamera(dt) {
@@ -2011,7 +2132,7 @@ function updateCamera(dt) {
   const fov = (W.cam.aspect < 1.2 ? 72 : 62) + G.fovK * 12 + Math.min(1, Math.hypot(p.vx, p.vz) / CFG.run) * 3; if (Math.abs(fov - CAM.fov) > 0.05) { CAM.fov = fov; W.cam.fov = fov; W.cam.updateProjectionMatrix(); }
 }
 /* ============ UI: menu, HUD, banners, pause, results ============ */
-const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f', 'r'];
+const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f', 'r', 's'];
 const _pv = new THREE.Vector3();
 const UI = {
   preview: null, bannerT: 0, prevEl: null,
@@ -2027,7 +2148,7 @@ const UI = {
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
     document.querySelectorAll('.dbtn').forEach((b, i) => b.classList.toggle('on', i === G.diff));
-    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['E', C.names[3]], ['C', C.names[4]], ['F / M4', C.names[5]], ['R', C.names[6] + (Prog.skillR() ? '' : ' 🔒 LV3')], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ...(C.e ? [['E', C.e.name]] : []), ['C', C.names[4]], ['F / M4', C.names[5]], ['R', C.names[6] + (Prog.skillR() ? '' : ' 🔒 LV3')], ['X', C.s.name + ' (shield)'], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const lv = Prog.level; $('prog').innerHTML = `<b>LV ${lv}</b><span class="xpb"><i style="width:${Math.round(Prog.frac() * 100)}%"></i></span><em>${lv >= 20 ? 'MAX' : Prog.xp + ' / ' + Prog.need(lv + 1) + ' XP'}</em>`;
     $('stances').innerHTML = Prog.stanceNames.map((n, i) => `<button class="stb ${Prog.stance === i ? 'on' : ''} ${Prog.stanceOk(i) ? '' : 'lock'}" data-s="${i}">${n}${Prog.stanceOk(i) ? '' : ' 🔒' + Prog.stanceLv[i]}</button>`).join('');
     document.querySelectorAll('.stb').forEach((b) => { b.onclick = () => { const i = +b.dataset.s; if (!Prog.stanceOk(i)) return; Prog.stance = i; Prog.save(); Snd.play('ui'); this.refresh(); }; });
@@ -2055,7 +2176,7 @@ const UI = {
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
-    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e.name, 'DASH', C.c.name, C.f.name, C.r.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F', 'R'];
+    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e ? C.e.name : '', 'DASH', C.c.name, C.f.name, C.r.name, C.s.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F', 'R', 'X'];
     document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
     $('glyphs').textContent = '';
   },
@@ -2094,11 +2215,11 @@ const UI = {
     $('pips').textContent = '●'.repeat(M.wins[0]) + '○'.repeat(2 - Math.min(2, M.wins[0])) + '   |   ' + '○'.repeat(2 - Math.min(2, M.wins[1])) + '●'.repeat(M.wins[1]);
     const C = CAST[p.el];
     document.querySelectorAll('.ab').forEach((el, i) => {
-      const k = AB_KEYS[i]; let frac = 0, no = false, txt = '';
+      const k = AB_KEYS[i]; let frac = 0, no = false, txt = ''; if (k !== 'lmb' && k !== 'dash' && !C[k]) { el.style.display = 'none'; return; } el.style.display = '';
       if (k === 'dash') { frac = p.dashCh >= p.dashMax ? 0 : 1 - p.dashRc / CFG.dashRecharge; txt = String(p.dashCh); no = p.dashCh < 1; }
       else if (k !== 'lmb') { frac = Math.max(0, p.cds[k]) / C[k].cd; no = p.flow < C[k].cost; if (k === 'r' && !Prog.skillR()) { no = true; txt = 'LV3'; } }
       if (k === 'c' && p.ride) { frac = 0; no = false; txt = 'STOP'; } // the slide is running: this button now stops it
-      if (k === 'lmb' && p.spikeReady && p.spikeReady() > 0) txt = String(p.spikes.length); // spikes left to fire
+      if (k === 'lmb' && p.boulderReady && p.boulderReady()) txt = '1'; else if (k === 'lmb' && p.spikeReady && p.spikeReady() > 0) txt = String(p.spikes.length); // spikes left to fire
       el.style.setProperty('--cd', (frac * 360).toFixed(0) + 'deg'); el.classList.toggle('nof', no && frac === 0); el.classList.toggle('act', (k === 'c' && !!p.ride) || (k === 'lmb' && txt !== '')); el.querySelector('em').textContent = txt;
     });
     $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / p.maxHp < 0.3);
@@ -2248,7 +2369,7 @@ const Net = {
     if (m.t === 'hello') { this.opp = { el: ELS.includes(m.el) ? m.el : 'earth', name: String(m.name || 'Player').slice(0, 16), elo: +m.elo || 1000, photo: m.photo || '', uid: m.uid }; this.helloGot = true; this.tryBegin(); return; }
     if (!M.net || !e || !e.remote) return;
     if (m.t === 's') { if (m.n > (this.lastN || 0) || m.n < 20) { this.lastN = m.n; e.applySnap(m); } }
-    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m); else if (m.t === 'spk') e.remoteSpike(m); else if (m.t === 'ridestop') e.stopRide(true);
+    else if (m.t === 'cast') e.remoteCast(m); else if (m.t === 'atk') e.remoteAtk(m); else if (m.t === 'dash') e.remoteDash(m); else if (m.t === 'spk') e.remoteSpike(m); else if (m.t === 'bld') e.remoteBoulder(m); else if (m.t === 'ridestop') e.stopRide(true);
     else if (m.t === 'ko') { e.ko = true; e.hp = 0; }
     else if (m.t === 'tu') { if (M.st === 'fight') roundOver(m.w === 0 ? 1 : m.w === 1 ? 0 : -1); }
     else if (m.t === 'next') M.net.peerR = Math.max(M.net.peerR, m.r);
