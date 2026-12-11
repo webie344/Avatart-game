@@ -318,8 +318,8 @@ class Fighter {
   constructor(isP, el, look, remote) { this.isP = isP; this.remote = !!remote; this.name = ''; this.maxHp = CFG.maxHp; this.dashMax = CFG.dashMax; this.flowMul = 1; this.dmgMul = 1; this.stance = 0; this.sweepI = 0; this.el = el; this.av = makeAvatar(look); W.scene.add(this.av.root); this.I = null; this.ai = null; this.reset(0, 0, 0); }
   reset(x, z, yaw) {
     Object.assign(this, { x, y: 0, z, vx: 0, vy: 0, vz: 0, face: yaw, hp: this.maxHp, flow: CFG.flowMax, flowIdle: 0, grounded: true, airJ: CFG.airJumps, coyote: 0, act: null, ride: null, mount: null, spikes: [], spkCd: 0, stunT: 0, iT: 0, dashCh: this.dashMax, dashRc: 0,
-      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
-    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false);
+      cds: { rmb: 0, q: 0, e: 0, c: 0, f: 0, r: 0, s: 0 }, frozenT: 0, armorT: 0, flip: null, lean: 0, bank: 0, pvx: 0, pvz: 0, pface: yaw, combatT: 0, landT: 0, comboI: 0, comboT: 0, cling: null, clingCd: 0, mantle: null, ko: false, spd: 0, ai: null, glideT: 0, onStrip: null });
+    this.rag = { on: false, t: 0, dur: 1, spin: 0, w: 6, up: false, ut: 0 }; this.av.snap = true; this.av.flash = 0; this.dropIce(false); this.dropArmor(false); this.dropShield(false);
   }
   handPos(side) { return this.av.wp('h' + side); }
   swingPos() { const a = this.act; if (a && a.def && a.def.anim === 'skystrike') return this.av.wp('ftR'); const i = a && a.i; return i === 0 ? this.av.wp('ftL') : i === 1 ? this.av.wp('ftR') : this.av.wp('hR'); }
@@ -329,6 +329,7 @@ class Fighter {
     if (this.remote) { if (M.st !== 'fight' || this.ko) return false; this.av.flash = 0.18; if (src && src.isP) M.hitMark = 0.15; if (!(o.stun === 0 || o.keep)) { fxEl(src ? src.el : 'earth', this.x, this.y + 1.1, this.z, o.heavy ? 18 : 9, o.heavy ? 8 : 5, o.heavy ? 1.4 : 1); FX.ring(this.x, this.y + 1.1, this.z, 0.2, o.heavy ? 2.2 : 1.2, 0.25, '#ffffff'); Snd.play(o.heavy ? 'big' : 'hit'); G.shake = Math.max(G.shake, o.heavy ? 0.6 : 0.25); G.hitstop = Math.max(G.hitstop, o.heavy ? 0.07 : 0.035); } return true; }
     if (this.ko || this.iT > 0 || this.rag.on || M.st !== 'fight') return false;
     if (src && src.dmgMul) dmg *= src.dmgMul;
+    if (this.sh && this.shieldTake(src, dmg, kx, kz)) return false;
     if (this.frozenT > 0) { dmg *= 1.5; this.dropIce(true); this.frozenT = 0; this.stunT = 0; o = Object.assign({}, o, { heavy: true, up: Math.max(o.up || 0, 5) }); }
     else if (this.armorT > 0) { dmg *= 0.45; o = Object.assign({}, o, { stun: 0, keep: true, heavy: false, up: 0 }); FX.chunks(this.x, this.y + 1.1, this.z, 3, 4, '#8a8479'); }
     this.combatT = 3;
@@ -365,7 +366,7 @@ class Fighter {
     if (this.dashCh < this.dashMax) { this.dashRc += dt; if (this.dashRc >= CFG.dashRecharge) { this.dashRc = 0; this.dashCh++; } } else this.dashRc = 0;
     if (this.flowIdle > 0) this.flowIdle -= dt; else this.flow = Math.min(CFG.flowMax, this.flow + CFG.flowRegen * this.flowMul * dt);
     if (this.combatT > 0) this.combatT -= dt; if (foe && Math.hypot(foe.x - this.x, foe.z - this.z) < 8 && M.st === 'fight') this.combatT = Math.max(this.combatT, 0.5);
-    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
+    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); } this.updateShield(dt);
     if (this.frozenT > 0) { this.frozenT -= dt; this.stunT = Math.max(this.stunT, 0.06); if (this.frozenT <= 0) { this.dropIce(true); this.stunT = 0; } }
     if (this.rag.on || this.ko) this.ragStep(dt);
     else { if (this.stunT > 0 && !(this.frozenT > 0)) this.stunT -= dt; this.control(dt, I, foe); this.move(dt, I); }
@@ -389,7 +390,7 @@ class Fighter {
       this.tx += s.vx * dt; this.tz += s.vz * dt; if (!s.g) this.ty += s.vy * dt; const k = 1 - Math.exp(-20 * dt);
       if (Math.hypot(this.tx - this.x, this.tz - this.z) > 7 || Math.abs(this.ty - this.y) > 5) { this.x = this.tx; this.y = this.ty; this.z = this.tz; } else { this.x += (this.tx - this.x) * k; this.y += (this.ty - this.y) * k; this.z += (this.tz - this.z) * k; }
     }
-    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); }
+    if (this.armorT > 0) { this.armorT -= dt; if (this.armorT <= 0) this.dropArmor(true); } this.updateShield(dt);
     if (this.act) this.control(dt, this.I, foe);
     if (!this.ko) this.handFx(); this.sync(dt);
   }
@@ -418,8 +419,8 @@ class Fighter {
       FX.ring(this.x, this.y + 0.9, this.z, 0.3, 1.8, 0.25, '#ffffff'); FX.emit(this.x, this.y + 0.5, this.z, 4, { kind: 'wind', spd: 3, dx: -dx * 6, dz: -dz * 6, size: 0.9 }); Snd.play('dash'); G.fovK = 0.8; if (this === M.p && Net.on) Net.send({ t: 'dash', dx, dz });
     }
     if (!this.act && !this.cling && !this.mantle && this.stunT <= 0 && canAct) {
-      if (I.lmb) { if (this.spikeReady()) { if (this.spkCd <= 0 && this.fireSpike(I, foe)) { this.spkCd = 0.13; this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.14 }; } } else this.startAtk(I, foe); }
-      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r']) if (I[k]) { if (this.cast(k, I)) break; }
+      if (I.lmb) { if (this.boulderReady()) { if (this.fireBoulder(I)) { this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.28 }; } } else if (this.spikeReady() && this.spkCd > 0) { /* next spike is coming */ } else if (this.spikeReady() && this.fireSpike(I, foe)) { this.spkCd = 0.13; this.face = I.faceYaw; this.act = { type: 'spk', t: 0, dur: 0.14 }; } else this.startAtk(I, foe); }
+      else for (const k of ['rmb', 'q', 'e', 'c', 'f', 'r', 's']) if (I[k]) { if (this.cast(k, I)) break; }
     }
     if (this.spkCd > 0) this.spkCd -= dt;
     const A = this.act; if (!A) return; A.t += dt;
@@ -595,7 +596,7 @@ function aiIntent(f, foe, dt) {
     else if (f.el === 'fire' && dist > 4 && dist < 22 && ready('e') && Math.random() < D.abil * dt * 0.5) I.e = true;
     else if (f.el === 'water' && dist > 4 && dist < 15 && ready('e') && Math.random() < D.abil * dt * 0.5) I.e = true;
     else if (f.el === 'wind' && dist < 8 && ready('e') && Math.random() < D.abil * dt * 0.7) I.e = true;
-    else if (f.el === 'earth' && f.armorT <= 0 && ready('e') && Math.random() < D.abil * dt * 0.4) I.e = true;
+    else if (dist < 10 && !f.sh && ready('s') && Math.random() < D.abil * dt * 0.3) I.s = true;
     else if (dist > 4 && dist < 18 && ready('r') && Math.random() < D.abil * dt * 0.4) I.r = true;
     else if (dist > 6 && ready('c') && Math.random() < D.abil * dt * 0.35) I.c = true;
     else if (dist > 5 && ready('f') && Math.random() < D.abil * dt * 0.45) I.f = true;

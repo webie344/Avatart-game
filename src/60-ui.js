@@ -1,5 +1,5 @@
 /* ============ UI: menu, HUD, banners, pause, results ============ */
-const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f', 'r'];
+const AB_KEYS = ['lmb', 'rmb', 'q', 'e', 'dash', 'c', 'f', 'r', 's'];
 const _pv = new THREE.Vector3();
 const UI = {
   preview: null, bannerT: 0, prevEl: null,
@@ -15,7 +15,7 @@ const UI = {
   refresh() {
     document.querySelectorAll('.el').forEach((b) => b.classList.toggle('on', b.dataset.el === G.element));
     document.querySelectorAll('.dbtn').forEach((b, i) => b.classList.toggle('on', i === G.diff));
-    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ['E', C.names[3]], ['C', C.names[4]], ['F / M4', C.names[5]], ['R', C.names[6] + (Prog.skillR() ? '' : ' 🔒 LV3')], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
+    const C = CAST[G.element]; $('abilList').innerHTML = [['LMB', C.names[0]], ['RMB', C.names[1]], ['Q', C.names[2]], ...(C.e ? [['E', C.e.name]] : []), ['C', C.names[4]], ['F / M4', C.names[5]], ['R', C.names[6] + (Prog.skillR() ? '' : ' 🔒 LV3')], ['X', C.s.name + ' (shield)'], ['SHIFT', 'DASH · 2 charges'], ['SPACE', 'JUMP · again = FLIP']].map((a) => `<div class="ab2"><b>${a[0]}</b><span>${a[1]}</span></div>`).join('');
     const lv = Prog.level; $('prog').innerHTML = `<b>LV ${lv}</b><span class="xpb"><i style="width:${Math.round(Prog.frac() * 100)}%"></i></span><em>${lv >= 20 ? 'MAX' : Prog.xp + ' / ' + Prog.need(lv + 1) + ' XP'}</em>`;
     $('stances').innerHTML = Prog.stanceNames.map((n, i) => `<button class="stb ${Prog.stance === i ? 'on' : ''} ${Prog.stanceOk(i) ? '' : 'lock'}" data-s="${i}">${n}${Prog.stanceOk(i) ? '' : ' 🔒' + Prog.stanceLv[i]}</button>`).join('');
     document.querySelectorAll('.stb').forEach((b) => { b.onclick = () => { const i = +b.dataset.s; if (!Prog.stanceOk(i)) return; Prog.stance = i; Prog.save(); Snd.play('ui'); this.refresh(); }; });
@@ -43,7 +43,7 @@ const UI = {
     W.cam.position.set(Math.sin(t) * 5.6, 1.7, Math.cos(t) * 5.6 - 0); W.cam.lookAt(0, 1.15, 0); W.cam.fov = W.cam.aspect < 1.2 ? 60 : 45; W.cam.updateProjectionMatrix();
   },
   setNames() {
-    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e.name, 'DASH', C.c.name, C.f.name, C.r.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F', 'R'];
+    const C = CAST[M.p.el], names = [C.names[0], C.rmb.name, C.q.name, C.e ? C.e.name : '', 'DASH', C.c.name, C.f.name, C.r.name, C.s.name], keys = ['LMB', 'RMB', 'Q', 'E', 'SHIFT', 'C', 'F', 'R', 'X'];
     document.querySelectorAll('.ab').forEach((el, i) => { el.querySelector('small').textContent = TOUCH ? names[i] : keys[i]; el.title = names[i]; });
     $('glyphs').textContent = '';
   },
@@ -82,11 +82,11 @@ const UI = {
     $('pips').textContent = '●'.repeat(M.wins[0]) + '○'.repeat(2 - Math.min(2, M.wins[0])) + '   |   ' + '○'.repeat(2 - Math.min(2, M.wins[1])) + '●'.repeat(M.wins[1]);
     const C = CAST[p.el];
     document.querySelectorAll('.ab').forEach((el, i) => {
-      const k = AB_KEYS[i]; let frac = 0, no = false, txt = '';
+      const k = AB_KEYS[i]; let frac = 0, no = false, txt = ''; if (k !== 'lmb' && k !== 'dash' && !C[k]) { el.style.display = 'none'; return; } el.style.display = '';
       if (k === 'dash') { frac = p.dashCh >= p.dashMax ? 0 : 1 - p.dashRc / CFG.dashRecharge; txt = String(p.dashCh); no = p.dashCh < 1; }
       else if (k !== 'lmb') { frac = Math.max(0, p.cds[k]) / C[k].cd; no = p.flow < C[k].cost; if (k === 'r' && !Prog.skillR()) { no = true; txt = 'LV3'; } }
       if (k === 'c' && p.ride) { frac = 0; no = false; txt = 'STOP'; } // the slide is running: this button now stops it
-      if (k === 'lmb' && p.spikeReady && p.spikeReady() > 0) txt = String(p.spikes.length); // spikes left to fire
+      if (k === 'lmb' && p.boulderReady && p.boulderReady()) txt = '1'; else if (k === 'lmb' && p.spikeReady && p.spikeReady() > 0) txt = String(p.spikes.length); // spikes left to fire
       el.style.setProperty('--cd', (frac * 360).toFixed(0) + 'deg'); el.classList.toggle('nof', no && frac === 0); el.classList.toggle('act', (k === 'c' && !!p.ride) || (k === 'lmb' && txt !== '')); el.querySelector('em').textContent = txt;
     });
     $('hud').classList.toggle('hitm', M.hitMark > 0); document.body.classList.toggle('lowhp', p.hp / p.maxHp < 0.3);

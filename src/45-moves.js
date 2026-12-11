@@ -153,18 +153,22 @@ function spikeWall(f) {
   });
 }
 Fighter.prototype.spikeReady = function () { if (!this.spikes) return 0; this.spikes = this.spikes.filter((s) => M.spires.includes(s)); return this.spikes.length; };
+/* a spike can only be fired when it is close to you and in front of you, and it flies straight where you are facing (no auto-aim) */
+const SPIKE_RANGE = 7.5, SPIKE_ARC = 1.0;
 Fighter.prototype.fireSpike = function (I, foe) {
   if (!this.spikeReady()) return false;
-  const tgt = foe && !foe.ko ? foe : null, ang = tgt ? Math.atan2(tgt.x - this.x, tgt.z - this.z) : I.faceYaw;
-  let best = null, bd = 1e9; // the spike closest to the direction of the target goes first, so the wall peels off from the front
-  for (const s of this.spikes) { if (s.rise < 0.85) continue; const a = Math.abs(angDiff(ang, Math.atan2(s.g.position.x - this.x, s.g.position.z - this.z))); if (a < bd) { bd = a; best = s; } }
+  const ang = I.faceYaw; let best = null, bd = 1e9;
+  for (const s of this.spikes) {
+    if (s.rise < 0.85) continue; const sx = s.g.position.x, sz = s.g.position.z; if (Math.hypot(sx - this.x, sz - this.z) > SPIKE_RANGE) continue;
+    const a = Math.abs(angDiff(ang, Math.atan2(sx - this.x, sz - this.z))); if (a > SPIKE_ARC) continue; if (a < bd) { bd = a; best = s; }
+  }
   if (!best) return false;
   const s = best, sx = s.g.position.x, sz = s.g.position.z;
   this.spikes.splice(this.spikes.indexOf(s), 1); const si = M.spires.indexOf(s); if (si >= 0) M.spires.splice(si, 1); if (s.coll) { killColl(s.coll); s.coll = null; }
   fxEl('earth', sx, 0.3, sz, 6, 4, 0.9); Snd.play('rock');
   const piv = new THREE.Group(); piv.rotation.order = 'YXZ'; piv.position.set(sx, 0, sz); s.g.position.set(0, 0, 0); piv.add(s.g); W.scene.add(piv); // pivot sits at the spike's base; the cone points along +y until it tilts over
-  const dx = (tgt ? tgt.x : this.x + Math.sin(ang) * 20) - sx, dz = (tgt ? tgt.z : this.z + Math.cos(ang) * 20) - sz, dl = Math.hypot(dx, dz) || 1;
-  (M.spk = M.spk || []).push({ g: piv, owner: this, x: sx, y: 0, z: sz, dx: dx / dl, dy: 0, dz: dz / dl, h: s.h, t: 0, sp: 0, hit: false });
+  const dx = Math.sin(ang), dz = Math.cos(ang);
+  (M.spk = M.spk || []).push({ g: piv, owner: this, x: sx, y: 0, z: sz, dx, dy: 0, dz, h: s.h, t: 0, sp: 0, hit: false });
   if (this === M.p && Net.on) Net.send({ t: 'spk', fy: +ang.toFixed(3) });
   return true;
 };
@@ -177,10 +181,6 @@ function updateSpikes(dt) {
       const u = k.t / U; k.y = 0.15 + 0.7 * u; k.g.rotation.y = Math.atan2(k.dx, k.dz); k.g.rotation.x = u * (Math.PI / 2); k.g.position.set(k.x, k.y, k.z);
     } else {
       k.sp = Math.min(40, (k.sp || 16) + 70 * dt);
-      if (foe && !foe.ko) { // gentle homing so a moving target still gets hit
-        let tx = foe.x - k.x, ty = foe.y + 0.85 - k.y, tz = foe.z - k.z; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl; const b = Math.min(1, 3.2 * dt);
-        k.dx += (tx - k.dx) * b; k.dy += (ty - k.dy) * b; k.dz += (tz - k.dz) * b; const dl = Math.hypot(k.dx, k.dy, k.dz) || 1; k.dx /= dl; k.dy /= dl; k.dz /= dl;
-      }
       k.x += k.dx * k.sp * dt; k.y = Math.max(0.45, k.y + k.dy * k.sp * dt); k.z += k.dz * k.sp * dt;
       k.g.rotation.y = Math.atan2(k.dx, k.dz); k.g.rotation.x = Math.PI / 2 - Math.asin(clamp(k.dy, -0.95, 0.95)); k.g.position.set(k.x, k.y, k.z);
       FX.emit(k.x, 0.2, k.z, 1, { kind: 'dust', spd: 0.8, size: 0.8, life: 0.6 }); if (Math.random() < 0.3) FX.chunks(k.x, 0.3, k.z, 1, 2);
